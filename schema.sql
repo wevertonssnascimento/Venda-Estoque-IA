@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS estoque_users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE NOT NULL, password_hash text NOT NULL, active boolean NOT NULL DEFAULT true);
+CREATE TABLE IF NOT EXISTS estoque_sessions(token text PRIMARY KEY, user_id uuid REFERENCES estoque_users(id), expires_at timestamptz NOT NULL);
+CREATE TABLE IF NOT EXISTS estoque_limits(bucket text PRIMARY KEY, attempts integer NOT NULL, expires_at timestamptz NOT NULL);

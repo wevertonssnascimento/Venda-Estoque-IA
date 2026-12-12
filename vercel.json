@@ -1,0 +1,1 @@
+{"framework": null, "outputDirectory": "public", "rewrites": [{"source": "/app", "destination": "/api/auth?action=app"}], "functions": {"api/auth.js": {"includeFiles": "private/app.html"}}}

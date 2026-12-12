@@ -1,2 +1,4 @@
-# Venda-Estoque-IA
-Venda Estoque IA
+# Meu Estoque IA V4
+Crie um projeto Neon separado, execute schema.sql, configure DATABASE_URL e ESTOQUE_ADMIN_SECRET (segredo longo aleatório) na Vercel. Publique este diretório como projeto Node separado. Acesse /admin.html para criar clientes; / para login; /senha.html para alteração. Android: Chrome > Instalar aplicativo; iOS: Safari > Compartilhar > Adicionar à Tela de Início. Requer HTTPS e internet. Dados de estoque permanecem locais, separados por ID de conta no navegador, não sincronizados nem criptografados. Não é migração automática da V3: exporte backup e importe após login. Teste em Preview antes de vender. Não inclua segredos no GitHub.
+
+V5: painel exclusivo do proprietário wevertonssnascimento@gmail.com. A senha administrativa é ESTOQUE_ADMIN_SECRET, definida no servidor, não no código. O painel permite listar, criar, bloquear, liberar e redefinir senhas; bloqueio e redefinição revogam sessões. O segredo é mantido no campo de senha durante o uso do painel, sem armazenamento persistente. Bloqueio impede novas requisições autenticadas, mas não apaga dados locais nem fecha instantaneamente páginas já abertas. Testar antes de produção.
