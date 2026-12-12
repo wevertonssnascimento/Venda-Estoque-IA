@@ -22,7 +22,21 @@ function validateInvoices(invoices) {
   return invoices;
 }
 
-function validateTillSales(sales) {
+function validateCustomUnits(value) {
+  if (value==null) return [];
+  if (!Array.isArray(value)||value.length>100) throw Error('Use até 100 unidades personalizadas.');
+  const available=new Set(units);
+  return value.map(item=>{
+    if (!item || typeof item.code!=='string' || !/^[A-Z][A-Z0-9]{1,9}$/.test(item.code) ||
+        !bounded(item.name,60) || !item.name.trim() || available.has(item.code)) {
+      throw Error('Unidade de medida inválida ou repetida.');
+    }
+    available.add(item.code);
+    return {code:item.code,name:item.name.trim()};
+  });
+}
+
+function validateTillSales(sales,availableUnits) {
   if (sales==null) return [];
   if (!Array.isArray(sales)) throw Error('Histórico de caixa inválido.');
   const saleIds=new Set();
@@ -30,12 +44,20 @@ function validateTillSales(sales) {
   for (const sale of sales) {
     if (!sale || !validId(sale.id) || saleIds.has(sale.id) || !validId(sale.actorId)
       || !bounded(sale.operator,80) || !/^\d{4}-\d\d-\d\d$/.test(sale.date) || !bounded(sale.createdAt,40)
-      || !['dinheiro','pix','credito','debito','outro'].includes(sale.method)
+      || !['dinheiro','pix','credito','debito','outro','misto'].includes(sale.method)
       || ![sale.total,sale.received,sale.change].every(money) || sale.received-sale.total!==sale.change
       || !Array.isArray(sale.lines) || !sale.lines.length || sale.lines.length>100
       || !sale.lines.every(line=>line && validId(line.id) && bounded(line.name,180) && bounded(line.sku,96)
-        && units.has(line.unit) && decimal(line.qty) && line.qty>0 && decimal(line.price) && money(line.total))
+        && availableUnits.has(line.unit) && decimal(line.qty) && line.qty>0 && decimal(line.price) && money(line.total))
       || sale.lines.reduce((sum,line)=>sum+line.total,0)!==sale.total) throw Error('Venda de caixa inválida.');
+    if (sale.payments!=null && (!Array.isArray(sale.payments) || sale.payments.length!==(sale.method==='misto'?2:1)
+      || sale.payments.some(part=>!part||!['dinheiro','pix','credito','debito','outro'].includes(part.method)||!money(part.amount))
+      || new Set(sale.payments.map(part=>part.method)).size!==sale.payments.length
+      || sale.payments.reduce((sum,part)=>sum+part.amount,0)!==sale.total)) throw Error('Pagamentos do caixa inválidos.');
+    if (sale.method==='misto' && !sale.payments) throw Error('Pagamento dividido incompleto.');
+    if (sale.discount!=null&&(!money(sale.discount)||!money(sale.gross)||sale.gross-sale.discount!==sale.total)) {
+      throw Error('Desconto de caixa inválido.');
+    }
     saleIds.add(sale.id);
   }
   return sales;
@@ -43,6 +65,8 @@ function validateTillSales(sales) {
 
 export function prepareStock(input, current, importing) {
   if (!input || !Array.isArray(input.products) || !Array.isArray(input.moves)) throw Error('Dados de estoque inválidos.');
+  const customUnits=validateCustomUnits(input.customUnits);
+  const availableUnits=new Set([...units,...customUnits.map(item=>item.code)]);
   const catalog = Object.assign(Object.create(null),current.catalog);
   const used = new Set(Object.values(catalog).map(sku=>sku.toUpperCase()));
   const ids = new Set();
@@ -52,7 +76,7 @@ export function prepareStock(input, current, importing) {
     if (!p || !validId(p.id) || ids.has(p.id) || !bounded(p.name,180) || !p.name.trim()
       || ![p.qty,p.min,p.cost,p.price].every(decimal)
       || !bounded(p.category ?? '',120) || !bounded(p.aliases ?? '',250)
-      || (p.unit!=null && !units.has(p.unit))) throw Error('Produto inválido.');
+      || (p.unit!=null && !availableUnits.has(p.unit))) throw Error('Produto inválido.');
     ids.add(p.id);
     if (importing && !owns(catalog,p.id) && bounded(p.sku,96) && p.sku.trim() &&
         !used.has(p.sku.trim().toUpperCase()) && (!skuNumber(p.sku.trim()) || skuNumber(p.sku.trim())>current.last)) {
@@ -85,14 +109,14 @@ export function prepareStock(input, current, importing) {
     if (!m || !validId(m.id) || !types.has(m.type) || !/^\d{4}-\d\d-\d\d$/.test(m.date)
       || (m.invoiceKey!=null && !/^\d{44}$/.test(m.invoiceKey)) || !bounded(m.name,180) || !bounded(m.supplier ?? '',180) || ![m.qty,m.price,m.fee,m.cost].every(decimal) || !m.qty
       || (m.lineTotal!=null && !decimal(m.lineTotal))
-      || (m.unit!=null && !units.has(m.unit))) throw Error('Movimentação inválida.');
+      || (m.unit!=null && !availableUnits.has(m.unit))) throw Error('Movimentação inválida.');
     validateMovementLots(m);
     return {...m, sku:catalog[m.id] || (bounded(m.sku,96) ? m.sku : ''), unit:m.unit || productUnits.get(m.id) || 'UN'};
   });
   const invoices=validateInvoices(input.invoices ?? []);
   const keys=new Set(invoices.map(note=>note.key));
   if (moves.some(move=>move.invoiceKey && (move.type!=='purchase' || !keys.has(move.invoiceKey)))) throw Error('Movimentação sem nota vinculada.');
-  return {state:{products,moves,invoices,brand:input.brand,commerce:validateCommerce(input.commerce),tillSales:validateTillSales(input.tillSales),lastSku:last},catalog,last};
+  return {state:{products,moves,invoices,brand:input.brand,commerce:validateCommerce(input.commerce),tillSales:validateTillSales(input.tillSales,availableUnits),customUnits,lastSku:last},catalog,last};
 }
 
 export async function inventory(sql, req, res, user, session, body) {

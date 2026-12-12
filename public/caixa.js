@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const cash=value=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(value/100);
 const qtyFormat=value=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6}).format(value);
 const getCents=value=>Math.round((value+Number.EPSILON*Math.max(1,Math.abs(value)))*100);
-const paymentLabels={dinheiro:'Dinheiro',pix:'Pix',credito:'Crédito',debito:'Débito',outro:'Outro'};
+const paymentLabels={dinheiro:'Dinheiro',pix:'Pix',credito:'Crédito',debito:'Débito',outro:'Outro',misto:'Pagamento dividido'};
 let snapshot, saleId=crypto.randomUUID(), saving=false;
 const cart=new Map();
 const payment=$('payment');
@@ -21,15 +21,69 @@ async function request(action,body){
 }
 const find=id=>snapshot?.products.find(p=>p.id===id);
 function totals(){
-  const total=[...cart].reduce((sum,[id,qty])=>sum+getCents((find(id)?.price||0)*qty),0);
+  const gross=[...cart].reduce((sum,[id,qty])=>sum+getCents((find(id)?.price||0)*qty),0);
+  const type=payment.elements.discountType.value;
+  const value=type==='none'?0:getCents(Number(payment.elements.discountValue.value));
+  $('discountField').hidden=type==='none';
+  const discount=type==='percent'?Math.round(gross*(value/10000)):value;
+  const total=Math.max(0,gross-discount);
+  $('cashierGross').textContent=cash(gross);
   $('cashierTotal').textContent=cash(total);
-  const isCash=payment.elements.method.value==='dinheiro';
-  $('cashReceived').hidden=!isCash;
+  const method=payment.elements.method.value,split=method==='misto';
+  $('splitPayment').hidden=!split;
+  const firstAmount=getCents(Number(payment.elements.firstAmount.value));
+  const remainder=total-firstAmount;
+  const parts=split?[{method:payment.elements.firstMethod.value,amount:firstAmount},{method:payment.elements.secondMethod.value,amount:remainder}]:null;
+  $('splitRemaining').textContent=split&&remainder>=0?'Saldo para a segunda forma '+cash(remainder):'';
+  const cashAmount=split?parts.find(part=>part.method==='dinheiro')?.amount:method==='dinheiro'?total:undefined;
+  const hasCash=cashAmount!==undefined;
+  $('cashReceived').hidden=!hasCash;
   const received=getCents(Number(payment.elements.received.value));
-  $('cashChange').textContent=isCash&&payment.elements.received.value!==''?(received>=total?'Troco '+cash(received-total):'Faltam '+cash(total-received)):'';
-  $('completeSale').disabled=saving||!cart.size||[...cart].some(([id,qty])=>!find(id)||qty>find(id).qty||!qty);
-  return total;
+  $('cashChange').textContent=hasCash&&payment.elements.received.value!==''?(received>=cashAmount?'Troco '+cash(received-cashAmount):'Faltam '+cash(cashAmount-received)):'';
+  const valid=discount>=0 && discount<=gross && (type!=='percent'||value<=10000) &&
+    (!split || firstAmount>0 && remainder>0 && parts[0].method!==parts[1].method);
+  $('completeSale').disabled=saving||!valid||!cart.size||[...cart].some(([id,qty])=>!find(id)||qty>find(id).qty||!qty);
+  refreshParkedCart();
+  return {method,parts,received,hasCash,cashAmount,valid,discount:{type,value}};
 }
+const parkKey=()=>snapshot?.actor?'venda-estoque-carrinho:'+snapshot.actor:'';
+function getParkedCart(){
+  try{return JSON.parse(localStorage.getItem(parkKey())||'null')}catch{return null}
+}
+function refreshParkedCart(){
+  const waiting=Boolean(parkKey()&&getParkedCart());
+  $('parkCart').disabled=saving||!cart.size||waiting;
+  $('resumeCart').disabled=saving||Boolean(cart.size)||!waiting;
+  $('discardParked').disabled=saving||!waiting;
+}
+$('parkCart').onclick=()=>{
+  try{
+    const key=parkKey();
+    if(!key||!cart.size||getParkedCart())return;
+    localStorage.setItem(key,JSON.stringify({items:[...cart],fields:Object.fromEntries(new FormData(payment))}));
+    cart.clear();payment.reset();saleId=crypto.randomUUID();drawCart();report('Carrinho em espera neste navegador.');
+  }catch{report('Este navegador não conseguiu guardar o carrinho.')}
+};
+$('resumeCart').onclick=()=>{
+  try{
+    const waiting=getParkedCart();if(!waiting||cart.size)return;
+    localStorage.removeItem(parkKey());
+    for(const [id,qty] of waiting.items)cart.set(id,qty);
+    for(const [field,value] of Object.entries(waiting.fields))if(payment.elements[field])payment.elements[field].value=value;
+    saleId=crypto.randomUUID();drawCart();report('Carrinho retomado. Confira os preços e o estoque.');
+  }catch{report('Não foi possível retomar o carrinho.')}
+};
+$('discardParked').onclick=()=>{
+  if(!getParkedCart()||!confirm('Descartar o carrinho em espera?'))return;
+  try{localStorage.removeItem(parkKey());refreshParkedCart();report('Carrinho em espera descartado.')}
+  catch{report('Não foi possível descartar o carrinho.')}
+};
+document.addEventListener('keydown',event=>{
+  if(!snapshot||saving||$('receipt').open||event.altKey||event.ctrlKey||event.metaKey)return;
+  if(event.key==='F2'){event.preventDefault();$('itemSearch').elements.query.focus()}
+  if(event.key==='F4'){event.preventDefault();payment.elements.method.focus()}
+  if(event.key==='F8'&&!$('completeSale').disabled){event.preventDefault();payment.requestSubmit()}
+});
 function drawCart(){
   const rows=$('cartRows');rows.replaceChildren();
   for(const [id,qty] of cart){
@@ -68,10 +122,11 @@ function drawSales(){
   const sales=snapshot.sales;
   $('dailyCashier').textContent=sales.length+' vendas · '+cash(sales.reduce((sum,s)=>sum+s.total,0));
   const summary=$('paymentsSummary');summary.replaceChildren();
+  const payments=sales.flatMap(s=>s.payments||[{method:s.method,amount:s.total}]);
   for(const [method,label] of Object.entries(paymentLabels)){
-    const associated=sales.filter(s=>s.method===method);
+    const associated=payments.filter(p=>p.method===method);
     if(!associated.length)continue;
-    const item=document.createElement('span');item.textContent=label+' '+cash(associated.reduce((sum,s)=>sum+s.total,0));summary.append(item);
+    const item=document.createElement('span');item.textContent=label+' '+cash(associated.reduce((sum,p)=>sum+p.amount,0));summary.append(item);
   }
   $('cashierSales').replaceChildren(...sales.map(s=>button((s.operator||'')+' · '+new Date(s.createdAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' · '+cash(s.total),()=>receipt(s))));
 }
@@ -80,7 +135,9 @@ function receipt(sale){
   const text=document.createElement('p');text.textContent=new Date(sale.createdAt).toLocaleString('pt-BR')+' · '+sale.operator;
   const list=document.createElement('ul');
   for(const line of sale.lines){const li=document.createElement('li');li.textContent=line.name+' × '+qtyFormat(line.qty)+' '+line.unit+' · '+cash(line.total);list.append(li)}
-  const total=document.createElement('p');total.textContent='Total '+cash(sale.total)+' · '+paymentLabels[sale.method]+(sale.method==='dinheiro'?' · Troco '+cash(sale.change):'');
+  const total=document.createElement('p');
+  const breakdown=(sale.payments||[{method:sale.method,amount:sale.total}]).map(part=>paymentLabels[part.method]+' '+cash(part.amount)).join(' · ');
+  total.textContent='Total '+cash(sale.total)+(sale.discount?' · Desconto '+cash(sale.discount):'')+' · '+breakdown+(sale.change?' · Troco '+cash(sale.change):'');
   content.append(text,list,total);
   if(!$('receipt').open)$('receipt').showModal();
 }
@@ -98,10 +155,10 @@ $('reloadCashier').onclick=async()=>{try{await load();report('Estoque atualizado
 payment.oninput=()=>{if(!saving){saleId=crypto.randomUUID();totals()}};
 payment.onsubmit=async event=>{
   event.preventDefault();if(saving||!cart.size)return;
-  const total=totals(),method=payment.elements.method.value;
-  const received=getCents(Number(payment.elements.received.value));
-  if(method==='dinheiro'&&(payment.elements.received.value===''||received<total))return report('Informe o valor total recebido.');
-  const payload={revision:snapshot.revision,saleId,cart:[...cart].map(([id,qty])=>({id,qty})),payment:{method,received}};
+  const {method,parts,received,hasCash,cashAmount,valid,discount}=totals();
+  if(!valid)return report('Confira o desconto e as formas de pagamento.');
+  if(hasCash&&(payment.elements.received.value===''||received<cashAmount))return report('Informe o valor recebido em dinheiro.');
+  const payload={revision:snapshot.revision,saleId,cart:[...cart].map(([id,qty])=>({id,qty})),payment:{method,parts,received,discount}};
   saving=true;$('itemSearch').querySelector('button').disabled=true;$('reloadCashier').disabled=true;totals();
   try{
     const result=await request('checkout',payload);

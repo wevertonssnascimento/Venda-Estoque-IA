@@ -4,8 +4,10 @@
       answer:'Entre com o e-mail da sua conta. Se recebeu uma senha temporária, use-a no primeiro acesso e defina outra senha antes de continuar. Se esqueceu a senha ou a conta está suspensa, fale com quem criou seu acesso.',url:'/',link:'Abrir entrada'},
     {label:'Operadores de caixa',terms:['operador','operadores','usuario caixa','funcionario','vagas','limite','suspender operador'],
       answer:'Na conta da empresa, abra Caixa e vá até Operadores de caixa. Crie a conta com nome, e-mail e senha temporária. Você pode manter até quatro operadores ativos. Suspender encerra a sessão e libera uma vaga.',url:'/caixa.html#operatorsPanel',link:'Abrir caixa'},
-    {label:'Registrar venda no caixa',terms:['caixa','carrinho','troco','pagamento','pix','debito','credito','comprovante','pdv','venda'],
-      answer:'Em Caixa, escaneie o código de barras ou procure o item pelo nome ou SKU. Ajuste as quantidades, escolha a forma de pagamento e finalize após receber. O estoque é atualizado e a venda aparece no histórico do dia.',url:'/caixa.html',link:'Abrir caixa'},
+    {label:'Registrar venda no caixa',terms:['caixa','carrinho','troco','pagamento','desconto','espera','dividido','pix','debito','credito','comprovante','pdv','venda'],
+      answer:'Em Caixa, escaneie o código de barras ou procure o item pelo nome ou SKU. Ajuste as quantidades, aplique desconto se necessário e escolha uma ou duas formas de pagamento. Use Colocar em espera se precisar atender o próximo cliente. O estoque é atualizado e a venda aparece no histórico do dia.',url:'/caixa.html',link:'Abrir caixa'},
+    {label:'Unidades de medida',terms:['unidades de medida','cadastrar unidade','sigla','bandeja','unidade personalizada'],
+      answer:'Abra Personalizar e vá até Unidades de medida. Informe uma sigla de 2 a 10 letras e números e um nome. A opção fica disponível ao cadastrar um produto.',tab:'custom',link:'Abrir Personalizar'},
     {label:'Cadastrar produtos',terms:['produto','cadastrar','cadastro','sku','categoria','peso','unidade'],
       answer:'Em Produtos e estoque, informe nome, categoria, unidade, custo, preço e saldo inicial. Se tiver um código de barras ou local no estoque, informe também. Revise e confirme para gerar o SKU.',tab:'products',link:'Abrir produtos'},
     {label:'Escanear QR ou código de barras',terms:['qr','etiqueta','scanner','escanear','barras','camera','leitor'],
@@ -81,5 +83,5 @@
     }
   };
   message('Olá! Posso ajudar com vendas, produtos, estoque, acessos e instalação.');
-  showTopics([topics[2],topics[5],topics[6],topics[0]]);
+  showTopics([topics[2],topics[3],topics[6],topics[0]]);
 })();

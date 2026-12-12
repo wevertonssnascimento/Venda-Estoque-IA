@@ -1,5 +1,5 @@
-const units = {UN:'Unidade', KG:'Quilograma', G:'Grama', L:'Litro', ML:'Mililitro', M:'Metro', 'M²':'Metro quadrado', CX:'Caixa', PCT:'Pacote', DZ:'Dúzia', PAR:'Par', KIT:'Kit', FD:'Fardo', SC:'Saco', BD:'Balde', RL:'Rolo', BR:'Barra', CH:'Chapa', 'M³':'Metro cúbico', T:'Tonelada', PL:'Palete'};
-const spokenUnits = {
+const defaultUnits = {UN:'Unidade', KG:'Quilograma', G:'Grama', L:'Litro', ML:'Mililitro', M:'Metro', 'M²':'Metro quadrado', CX:'Caixa', PCT:'Pacote', DZ:'Dúzia', PAR:'Par', KIT:'Kit', FD:'Fardo', SC:'Saco', BD:'Balde', RL:'Rolo', BR:'Barra', CH:'Chapa', 'M³':'Metro cúbico', T:'Tonelada', PL:'Palete'};
+const defaultSpokenUnits = {
   unidade:'UN', unidades:'UN', un:'UN', quilo:'KG', quilos:'KG', quilograma:'KG',
   quilogramas:'KG', kg:'KG', grama:'G', gramas:'G', g:'G', litro:'L', litros:'L',
   l:'L', mililitro:'ML', mililitros:'ML', ml:'ML', metro:'M', metros:'M', m:'M',
@@ -7,12 +7,14 @@ const spokenUnits = {
   cx:'CX', pacote:'PCT', pacotes:'PCT', pct:'PCT', duzia:'DZ', duzias:'DZ', dz:'DZ',
   par:'PAR', pares:'PAR', kit:'KIT', kits:'KIT', fardo:'FD', fardos:'FD', fd:'FD', saco:'SC', sacos:'SC', sc:'SC', balde:'BD', bd:'BD', rolo:'RL', rl:'RL', barra:'BR', br:'BR', chapa:'CH', ch:'CH', 'metro cubico':'M³', 'metros cubicos':'M³', m3:'M³', 'm³':'M³', tonelada:'T', toneladas:'T', t:'T', palete:'PL', paletes:'PL', pallet:'PL', pl:'PL'
 };
+const units={...defaultUnits};
+const spokenUnits=Object.assign(Object.create(null),defaultSpokenUnits);
 const words = {zero:0, meio:.5, meia:.5, um:1, uma:1, dois:2, duas:2, tres:3, quatro:4, cinco:5,
   seis:6, sete:7, oito:8, nove:9, dez:10, onze:11, doze:12, treze:13, quatorze:14, quinze:15,
   dezesseis:16, dezessete:17, dezoito:18, dezenove:19, vinte:20, trinta:30, quarenta:40,
   cinquenta:50, sessenta:60, setenta:70, oitenta:80, noventa:90, cem:100};
 const numberPattern = '(?:\\d+(?:[,.]\\d+)?|' + Object.keys(words).join('|') + ')(?: e (?:meio|meia|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))?';
-const unitPattern = Object.keys(spokenUnits).sort((a,b)=>b.length-a.length).join('|');
+const unitPattern = ()=>Object.keys(spokenUnits).sort((a,b)=>b.length-a.length).map(unit=>unit.replace(/[.*+?^${}()|[\]\\]/g,'\\const unitPattern = Object.keys(spokenUnits).sort((a,b)=>b.length-a.length).join('|');')).join('|');
 function speechNumber(text) {
   return text.split(' e ').reduce((total, part)=>total+(words[part] ?? Number(part.replace(',','.'))),0);
 }
@@ -43,7 +45,7 @@ function parseMovement(raw) {
   const match = raw.match(new RegExp('^(vendi|venda|vendemos|saiu|saida|comprei|compra|recebi|repor|entrada|chegou|chegaram|perdi|perda|avaria|quebrou|vencido) ('+numberPattern+')(?=\\s|$)\\s*'));
   if (!match) return null;
   let query = raw.slice(match[0].length);
-  const unit = query.match(new RegExp('^('+unitPattern+')(?=\\s|$)\\s*(?:de\\s+)?'));
+  const unit = query.match(new RegExp('^('+unitPattern()+')(?=\\s|$)\\s*(?:de\\s+)?'));
   if (unit) query = query.slice(unit[0].length);
   const supplierMatch=query.match(new RegExp('\\s+(?:(?:do|da|de)\\s+fornecedor|fornecedor|fornecedora)\\s*:?\\s+(.*?)(?=\\s+(?:por|a)\\s+(?:r\\$\\s*)?'+numberPattern+'(?=\\s|$)|\\s+(?:hoje|ontem)$|$)'));
   const supplier = supplierMatch?.[1].trim() ?? '';

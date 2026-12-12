@@ -1,6 +1,6 @@
 import {prepareStock} from './stock.js';
 
-const methods=new Set(['dinheiro','pix','credito','debito','outro']);
+const methods=new Set(['dinheiro','pix','credito','debito','outro','misto']);
 const idPattern=/^[\w-]{1,96}$/;
 const roundQty=qty=>Math.round(qty*1e6)/1e6;
 const cents=value=>Math.round((value+Number.EPSILON*Math.max(1,Math.abs(value)))*100);
@@ -40,18 +40,42 @@ export function buildCheckout(data,cart,payment,actor,date) {
     moves.push({id:product.id,type:'sale',qty,price:product.price,fee:0,cost:product.cost,date,name:product.name,
       sku:product.sku,unit:product.unit,lotAllocations,lineTotal:total/100,tillSaleId:actor.saleId,uid:crypto.randomUUID()});
   }
-  const total=lines.reduce((sum,line)=>sum+line.total,0);
-  const received=payment.method==='dinheiro'?payment.received:total;
-  if(!Number.isSafeInteger(total)||!Number.isSafeInteger(received)||received<total) throw Error('Confira o valor recebido em dinheiro.');
+  const gross=lines.reduce((sum,line)=>sum+line.total,0);
+  if(!Number.isSafeInteger(gross))throw Error('Total da venda inválido.');
+  const discountSpec=payment.discount||{type:'none',value:0};
+  if(!['none','amount','percent'].includes(discountSpec.type)||!Number.isSafeInteger(discountSpec.value)||discountSpec.value<0
+      ||(discountSpec.type==='percent'&&discountSpec.value>10000))throw Error('Confira o desconto.');
+  const discount=discountSpec.type==='percent'?Math.round(gross*(discountSpec.value/10000)):discountSpec.type==='amount'?discountSpec.value:0;
+  if(discount>gross)throw Error('O desconto ultrapassa o subtotal.');
+  const total=gross-discount;
+  let grossAcc=0,netAcc=0;
+  lines.forEach((line,index)=>{
+    const nextGross=grossAcc+line.total;
+    const nextNet=gross?Math.round(nextGross/gross*total):0;
+    line.total=nextNet-netAcc;
+    moves[index].lineTotal=line.total/100;
+    grossAcc=nextGross;netAcc=nextNet;
+  });
+  const payments=payment.method==='misto'?payment.parts:[{method:payment.method,amount:total}];
+  if(!Array.isArray(payments)||payments.length!==(payment.method==='misto'?2:1)
+    || payments.some(part=>!part||!methods.has(part.method)||part.method==='misto'||!Number.isSafeInteger(part.amount)
+      ||part.amount<0||payment.method==='misto'&&part.amount===0)
+    || new Set(payments.map(part=>part.method)).size!==payments.length
+    || payments.reduce((sum,part)=>sum+part.amount,0)!==total) throw Error('Confira a divisão do pagamento.');
+  const cashPart=payments.find(part=>part.method==='dinheiro');
+  const receivedCash=cashPart?payment.received:0;
+  if(!Number.isSafeInteger(receivedCash)||receivedCash<(cashPart?.amount??0))throw Error('Confira o valor recebido em dinheiro.');
+  const change=receivedCash-(cashPart?.amount??0);
+  if(!Number.isSafeInteger(total+change))throw Error('Valor recebido inválido.');
   const sale={id:actor.saleId,actorId:actor.id,operator:actor.operator,date,createdAt:new Date().toISOString(),
-    method:payment.method,total,received,change:received-total,lines};
+    method:payment.method,gross,discount,total,received:total+change,change,payments:payments.map(({method,amount})=>({method,amount})),lines};
   data.moves.push(...moves);
   data.tillSales=[...(data.tillSales||[]),sale];
   return sale;
 }
 const view=(row,user,date)=>{
   const data=row?.data||{products:[],tillSales:[]};
-  return {revision:row?.revision??0,date,owner:!user.owner_id,operator:user.operator_name||'Proprietário',
+  return {revision:row?.revision??0,date,actor:user.id,owner:!user.owner_id,operator:user.operator_name||'Proprietário',
     products:data.products.map(p=>({id:p.id,name:p.name,sku:p.sku,unit:p.unit,barcode:p.barcode||'',price:p.price,qty:sellable(p,date)})),
     sales:(data.tillSales||[]).filter(sale=>sale.date===date&&(!user.owner_id||sale.actorId===user.id)).reverse()};
 };

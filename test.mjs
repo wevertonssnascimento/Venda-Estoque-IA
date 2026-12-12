@@ -138,3 +138,41 @@ test('checkout uses available lots by expiration and records change',async()=>{
   assert.throws(()=>buildCheckout(stock,[{id:'a',qty:1}],{method:'pix'},who,'2026-12-12'),/Saldo disponível/);
   assert.equal(prepareStock(stock,empty,false).state.tillSales[0].operator,'Teste');
 });
+
+test('custom measurement units are tenant-scoped and persist on products and movements',()=>{
+  const item=product('a',{unit:'BJA'});
+  const state={...snapshot([item],[{...movement,unit:'BJA'}]),customUnits:[{code:'BJA',name:'Bandeja'}]};
+  const saved=prepareStock(state,empty,false);
+  assert.equal(saved.state.products[0].unit,'BJA');
+  assert.equal(saved.state.moves[0].unit,'BJA');
+  assert.deepEqual(saved.state.customUnits,[{code:'BJA',name:'Bandeja'}]);
+  assert.throws(()=>prepareStock({...state,customUnits:[]},empty,false),/Produto inválido/);
+  assert.throws(()=>prepareStock({...state,customUnits:[{code:'UN',name:'Outra unidade'}]},empty,false),/Unidade de medida/);
+  assert.throws(()=>prepareStock({...state,customUnits:[{code:'BJA',name:'Bandeja'},{code:'BJA',name:'Outra'}]},empty,false),/Unidade de medida/);
+});
+test('registered unit is available to typed and spoken product and movement commands',()=>{
+  vm.runInContext(readFileSync('public/commerce.js','utf8'),browser);
+  run('syncUnits([{code:"BJA",name:"Bandeja"}]) || null');
+  assert.equal(run('parseRegistration("Cadastre Morango, bandeja, preço 8").unit'),'BJA');
+  assert.equal(run('parseMovement("vendi duas bandeja de morango").unit'),'BJA');
+  run('syncUnits([]) || null');
+  assert.equal(run('parseRegistration("Cadastre Morango, bandeja, preço 8").unit ?? null'),null);
+});
+
+test('checkout applies percentage discounts and splits payments with correct cash change',async()=>{
+  const {buildCheckout}=await import('./private/checkout.js');
+  const make=()=>({products:[product('a',{sku:'PRD-000001',price:10,unit:'UN'}),product('b',{sku:'PRD-000002',price:20,unit:'UN'})],moves:[]});
+  const stock=make(), who={saleId:'pdv-1',id:'operator-1',operator:'Teste'};
+  const cart=[{id:'a',qty:1},{id:'b',qty:1}];
+  const sale=buildCheckout(stock,cart,{method:'misto',parts:[{method:'pix',amount:1500},{method:'dinheiro',amount:1200}],
+    received:1500,discount:{type:'percent',value:1000}},who,'2026-12-12');
+  assert.equal(sale.gross,3000);
+  assert.equal(sale.total,2700);
+  assert.equal(sale.discount,300);
+  assert.equal(sale.change,300);
+  assert.deepEqual(stock.moves.map(move=>move.lineTotal),[9,18]);
+  assert.equal(prepareStock(stock,empty,false).state.tillSales[0].payments[0].amount,1500);
+  assert.throws(()=>buildCheckout(make(),cart,{method:'misto',parts:[{method:'pix',amount:3000},{method:'debito',amount:100}],
+    discount:{type:'none',value:0}},who,'2026-12-12'),/divisão/);
+  assert.equal(buildCheckout(make(),cart,{method:'credito',discount:{type:'amount',value:500}},who,'2026-12-12').total,2500);
+});

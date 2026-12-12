@@ -118,3 +118,32 @@ function renderCommerceActions(state) {
     container.append(details);
   }
 }
+
+function syncUnits(custom) {
+  for(const key of Object.keys(units))if(!Object.hasOwn(defaultUnits,key))delete units[key];
+  for(const key of Object.keys(spokenUnits))if(!Object.hasOwn(defaultSpokenUnits,key))delete spokenUnits[key];
+  for(const {code,name} of custom||[]){
+    units[code]=name;
+    for(const word of [code,name].map(v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase())){
+      if(!Object.hasOwn(spokenUnits,word))spokenUnits[word]=code;
+    }
+  }
+}
+function renderCustomUnits(state){
+  const custom=state.customUnits||[];
+  syncUnits(custom);
+  const selector=document.querySelector('#productForm [name=unit]');
+  const old=selector.value;
+  selector.replaceChildren(...Object.entries(units).map(([code,name])=>new Option(code+' — '+name,code)));
+  if(Object.hasOwn(units,old))selector.value=old;
+  const list=document.getElementById('customUnitsList');
+  list.replaceChildren();
+  for(const {code,name} of custom){
+    const row=document.createElement('div');
+    const label=document.createElement('strong');label.textContent=code+' — '+name;
+    const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.dataset.removeUnit=code;
+    remove.textContent='Remover';
+    remove.disabled=state.products.some(item=>item.unit===code)||state.moves.some(item=>item.unit===code);
+    row.append(label,' ',remove);list.append(row);
+  }
+}

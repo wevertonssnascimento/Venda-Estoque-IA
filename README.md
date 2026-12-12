@@ -21,3 +21,9 @@ Em Personalizar, selecione o perfil do comércio para receber sugestões de cate
 No painel administrativo, Criar acesso manual permite registrar e-mail e senha temporária. O cliente troca a senha no primeiro acesso antes de abrir o estoque.
 
 Na aba Caixa, adicione produtos pelo nome, SKU ou código de barras e confirme a forma de pagamento depois de receber. O proprietário administra até quatro operadores de caixa ativos. Cada operador define uma senha definitiva no primeiro login e registra vendas com identificação própria. Os comprovantes são registros não fiscais. O tutorial, o fluxo de trabalho e as perguntas frequentes ficam em Ferramentas. Use a caixa Suporte para ajuda sobre as telas.
+
+Em Ferramentas → Tutorial, assista ao vídeo de primeiros passos com narração e legendas em português. Em Personalizar → Unidades de medida, cadastre siglas e nomes que serão oferecidos no cadastro de produtos da sua empresa.
+
+No caixa, use desconto em reais ou percentual, divida a cobrança entre duas formas de pagamento, guarde um carrinho em espera no navegador e use F2 para busca, F4 para pagamento e F8 para finalizar.
+
+Narração sintetizada localmente com Piper e a voz [Edresson (português brasileiro)](https://huggingface.co/rhasspy/piper-voices/blob/664c651454f055ed34bd83f09e024ffbc0da09ac/pt/pt_BR/edresson/low/MODEL_CARD), treinada com o [TTS-Portuguese Corpus (CC BY 4.0)](https://github.com/Edresson/TTS-Portuguese-Corpus).
