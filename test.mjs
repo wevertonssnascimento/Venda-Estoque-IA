@@ -203,3 +203,11 @@ test('stock scanner decodes an EAN-13 image and matches UPC and EAN aliases',asy
   assert.equal(run('barcodeProduct([{id:"a",barcode:"123456789012"}],"0123456789012").id'),'a');
   assert.equal(run('barcodeProduct([{id:"a",barcode:"0123456789012"},{id:"b",barcode:"123456789012"}],"00123456789012")'),null);
 });
+
+test('removing a product preserves historical movements and reserves its SKU',()=>{
+  const first=prepareStock(snapshot([product('a')],[movement]),empty,false);
+  const removed=prepareStock(snapshot([],first.state.moves),first,false);
+  assert.equal(removed.state.products.length,0);
+  assert.deepEqual(removed.state.moves,first.state.moves);
+  assert.equal(removed.catalog.a,first.catalog.a);
+});
