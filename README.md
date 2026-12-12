@@ -27,3 +27,5 @@ Em Ferramentas → Tutorial, assista ao vídeo de primeiros passos com narraçã
 No caixa, use desconto em reais ou percentual, divida a cobrança entre duas formas de pagamento, guarde um carrinho em espera no navegador e use F2 para busca, F4 para pagamento e F8 para finalizar.
 
 Narração sintetizada localmente com Piper e a voz [Edresson (português brasileiro)](https://huggingface.co/rhasspy/piper-voices/blob/664c651454f055ed34bd83f09e024ffbc0da09ac/pt/pt_BR/edresson/low/MODEL_CARD), treinada com o [TTS-Portuguese Corpus (CC BY 4.0)](https://github.com/Edresson/TTS-Portuguese-Corpus).
+
+Em Vendas e compras, use Ler QR ou código de barras para localizar um produto pela câmera ou por foto. Um código de barras desconhecido pode abrir o cadastro com a identificação preenchida. Confira o tipo e a quantidade da movimentação antes de registrar.

@@ -176,3 +176,30 @@ test('checkout applies percentage discounts and splits payments with correct cas
     discount:{type:'none',value:0}},who,'2026-12-12'),/divisão/);
   assert.equal(buildCheckout(make(),cart,{method:'credito',discount:{type:'amount',value:500}},who,'2026-12-12').total,2500);
 });
+
+test('stock scanner decodes an EAN-13 image and matches UPC and EAN aliases',async()=>{
+  const zxing=await import('@zxing/library');
+  const left=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+  const parity=['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+  const pack='789123456789';
+  const checksum=(10-[...pack].reduce((total,c,i)=>total+Number(c)*(i%2?3:1),0)%10)%10;
+  const code=pack+checksum;
+  const flip=x=>[...x].map(v=>v==='1'?'0':'1').join('');
+  const dataLeft=[...code.slice(1,7)].map((value,i)=>parity[Number(code[0])][i]==='L'?left[value]:[...flip(left[value])].reverse().join('')).join('');
+  const right=[...code.slice(7)].map(value=>flip(left[value])).join('');
+  const bits='000000000000101'+dataLeft+'01010'+right+'101000000000000';
+  const scale=4,height=140,width=bits.length*scale;
+  const frame={width,height,data:new Uint8ClampedArray(width*height*4).fill(255)};
+  for(let x=0;x<width;x++){
+    if(bits[Math.floor(x/scale)]!=='1')continue;
+    for(let y=10;y<height-10;y++)frame.data.fill(0,(y*width+x)*4,(y*width+x)*4+3);
+  }
+  const reader=new zxing.MultiFormatReader();
+  reader.setHints(new Map([[zxing.DecodeHintType.POSSIBLE_FORMATS,[zxing.BarcodeFormat.EAN_13]]]));
+  Object.assign(browser,{barcodeFrame:frame,barcodeApi:zxing,barcodeReader:reader,Uint8ClampedArray});
+  assert.equal(run('readRetailBarcode(barcodeFrame,barcodeApi,barcodeReader)'),code);
+  frame.data.fill(255);
+  assert.equal(run('readRetailBarcode(barcodeFrame,barcodeApi,barcodeReader)'),null);
+  assert.equal(run('barcodeProduct([{id:"a",barcode:"123456789012"}],"0123456789012").id'),'a');
+  assert.equal(run('barcodeProduct([{id:"a",barcode:"0123456789012"},{id:"b",barcode:"123456789012"}],"00123456789012")'),null);
+});

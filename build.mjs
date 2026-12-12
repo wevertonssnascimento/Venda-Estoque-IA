@@ -18,3 +18,6 @@ const qr='public/qr';
 await mkdir(qr,{recursive:true});
 await cp(require.resolve('qrcode-generator'),join(qr,'qrcode.js'));
 await cp(require.resolve('jsqr'),join(qr,'jsQR.js'));
+
+const zxingPath=join(dirname(require.resolve('@zxing/library/package.json')),'umd','index.min.js');
+await cp(zxingPath,join(qr,'zxing.min.js'));

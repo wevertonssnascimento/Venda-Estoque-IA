@@ -3,6 +3,7 @@
   "dependencies": {
     "@neondatabase/serverless": "1.0.2",
     "@tesseract.js-data/por": "1.0.0",
+    "@zxing/library": "0.21.3",
     "jsqr": "1.4.0",
     "qrcode-generator": "1.4.4",
     "tesseract.js": "6.0.1"
