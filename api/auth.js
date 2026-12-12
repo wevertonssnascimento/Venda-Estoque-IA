@@ -3,6 +3,7 @@ import {randomBytes,scrypt,timingSafeEqual,createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 import {readFile} from 'node:fs/promises';
 import {invoiceFile} from '../private/invoice-files.js';
+import {checkout} from '../private/checkout.js';
 import {inventory} from '../private/stock.js';
 
 const adminEmail='wevertonssnascimento@gmail.com';
@@ -48,7 +49,7 @@ export default async function(req,res) {
     body=typeof req.body==='string' ? JSON.parse(req.body) : req.body ?? {};
     if (!body || Array.isArray(body) || typeof body!=='object') throw Error();
   } catch { return fail(res,400,'Dados inválidos.'); }
-  const action=req.query.action;
+  const action=typeof req.query.action==='string'?req.query.action:'';
   const email=typeof body.email==='string' ? body.email.trim().toLowerCase() : '';
   const password=body.password;
   const token=(req.headers.cookie ?? '').match(/(?:^|;\s*)estoque_session=([a-f0-9]{64})(?:;|$)/)?.[1];
@@ -58,9 +59,9 @@ export default async function(req,res) {
     if (!connection) return fail(res,503,'O banco de dados ainda não está configurado.');
     const sql=neon(connection);
     const getUser=async()=>token && (await sql`
-      SELECT u.id,u.email,u.password_hash FROM estoque_sessions s
-      JOIN estoque_users u ON u.id=s.user_id
-      WHERE s.token=${session} AND s.expires_at>now() AND u.active`)[0];
+      SELECT u.id,u.email,u.password_hash,u.must_change_password,u.owner_id,u.operator_name FROM estoque_sessions s
+      JOIN estoque_users u ON u.id=s.user_id LEFT JOIN estoque_users parent ON parent.id=u.owner_id
+      WHERE s.token=${session} AND s.expires_at>now() AND u.active AND (u.owner_id IS NULL OR parent.active)`)[0];
     if (action==='login-brand' && req.method==='GET') {
       const workspace=req.query.workspace;
       if (typeof workspace!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(workspace)) {
@@ -77,12 +78,24 @@ export default async function(req,res) {
     if (action==='app' && req.method==='GET') {
       const user=await getUser();
       if (!user) return res.redirect(302,'/');
+      if (user.must_change_password) return res.redirect(302,'/senha.html?primeiro=1');
+      if (user.owner_id) return res.redirect(302,'/caixa.html');
       const html=await readFile(new URL('../private/app.html',import.meta.url),'utf8');
       return res.setHeader('Content-Type','text/html; charset=utf-8')
         .send(html.replace('<head>','<head><script>window.accountId='+JSON.stringify(user.id)+'</script>'));
     }
-    if (action==='invoice-file' && req.method==='GET') return await invoiceFile(sql,req,res,await getUser());
-    if (action==='inventory') return await inventory(sql,req,res,await getUser(),session,body);
+    if (action==='checkout') {
+      const user=await getUser();
+      if (!user || user.must_change_password) return fail(res,401,'Entre com sua senha definitiva para abrir o caixa.');
+      return await checkout(sql,req,res,user,session,body);
+    }
+    if (action==='inventory' || action==='invoice-file' && req.method==='GET') {
+      const user=await getUser();
+      if (user?.must_change_password) return fail(res,403,'Altere a senha temporária para continuar.');
+      if (user?.owner_id) return fail(res,403,'Seu acesso é exclusivo do caixa.');
+      if (action==='invoice-file') return await invoiceFile(sql,req,res,user);
+      return await inventory(sql,req,res,user,session,body);
+    }
     if (req.method!=='POST') return fail(res,405,'Método indisponível.');
     if (action==='logout') {
       await sql`DELETE FROM estoque_sessions WHERE token=${session}`;
@@ -93,8 +106,10 @@ export default async function(req,res) {
     if (action==='login') {
       if (!emailOk(email) || typeof password!=='string' || password.length>128) return fail(res,401,'Credenciais inválidas.');
       if (!(await limit(sql,'login:ip:'+ip,35)) || !(await limit(sql,'login:email:'+email,15))) return fail(res,429,'Tente mais tarde.');
-      const [user]=await sql`SELECT id,email,password_hash,active FROM estoque_users WHERE email=${email}`;
-      if (!(await verify(password,user?.password_hash)) || !user?.active) return fail(res,401,'Credenciais inválidas.');
+      const [user]=await sql`SELECT u.id,u.email,u.password_hash,u.active,u.must_change_password,u.owner_id,
+             (u.owner_id IS NULL OR parent.active) AS owner_active
+        FROM estoque_users u LEFT JOIN estoque_users parent ON parent.id=u.owner_id WHERE u.email=${email}`;
+      if (!(await verify(password,user?.password_hash)) || !user?.active || !user.owner_active) return fail(res,401,'Credenciais inválidas.');
       const value=randomBytes(32).toString('hex');
       const created=await sql`
         INSERT INTO estoque_sessions(token,user_id,expires_at)
@@ -103,7 +118,7 @@ export default async function(req,res) {
         RETURNING token`;
       if (!created.length) return fail(res,401,'Credenciais inválidas.');
       cookie(res,value,age);
-      return res.json({ok:true,admin:user.email===adminEmail,workspace:user.id});
+      return res.json({ok:true,admin:user.email===adminEmail,workspace:user.owner_id||user.id,mustChange:user.must_change_password,cashier:Boolean(user.owner_id)});
     }
     if (action==='accept-invite') {
       const code=body.code;
@@ -113,7 +128,7 @@ export default async function(req,res) {
       if (!(await limit(sql,'accept-invite:'+ip,30))) return fail(res,429,'Tente mais tarde.');
       const [account]=await sql`
         UPDATE estoque_users SET password_hash=${await hashPassword(password)},invite_token=NULL,
-          invite_expires_at=NULL,activated_at=now()
+          invite_expires_at=NULL,activated_at=now(),must_change_password=false
         WHERE invite_token=${digest(code)} AND invite_expires_at>now() AND active AND password_hash=''
         RETURNING email`;
       if (!account) return fail(res,410,'Convite expirado, usado ou suspenso. Solicite um novo link ao vendedor.');
@@ -136,12 +151,12 @@ export default async function(req,res) {
     if (!user) return fail(res,401,'Sessão encerrada. Entre novamente.');
     if (action==='password') {
       if (!(await limit(sql,'password:'+user.id,10))) return fail(res,429,'Tente mais tarde.');
-      if (typeof body.old!=='string' || body.old.length>128 || !passwordOk(password) || !(await verify(body.old,user.password_hash))) {
-        return fail(res,400,'Confira a senha atual e escolha uma nova com pelo menos 12 caracteres.');
+      if (typeof body.old!=='string' || body.old.length>128 || !passwordOk(password) || body.old===password || !(await verify(body.old,user.password_hash))) {
+        return fail(res,400,'Confira a senha atual e escolha uma senha diferente com pelo menos 12 caracteres.');
       }
       const updated=await sql`
         WITH changed AS (
-          UPDATE estoque_users SET password_hash=${await hashPassword(password)}
+          UPDATE estoque_users SET password_hash=${await hashPassword(password)},activated_at=COALESCE(activated_at,CASE WHEN must_change_password THEN now() END),must_change_password=false
           WHERE id=${user.id} AND password_hash=${user.password_hash} RETURNING id
         ), revoked AS (
           DELETE FROM estoque_sessions WHERE user_id IN (SELECT id FROM changed)
@@ -150,13 +165,56 @@ export default async function(req,res) {
       cookie(res,'',0);
       return res.json({ok:true});
     }
+    if (user.must_change_password) return fail(res,403,'Altere a senha temporária para continuar.');
+    if (action.startsWith('cashier-')) {
+      if (user.owner_id) return fail(res,403,'Acesso exclusivo do proprietário da empresa.');
+      if (action==='cashier-list') return res.json({users:await sql`
+        SELECT id,email,operator_name,active,must_change_password FROM estoque_users WHERE owner_id=${user.id}
+        ORDER BY operator_name,email`});
+      if (action==='cashier-create') {
+        const name=typeof body.name==='string'?body.name.trim():'';
+        if (!name || name.length>80 || !emailOk(email) || email===adminEmail || !passwordOk(password)) {
+          return fail(res,400,'Confira o nome, o e-mail e a senha temporária de pelo menos 12 caracteres.');
+        }
+        const created=await sql`
+          INSERT INTO estoque_users(email,password_hash,owner_id,operator_name,must_change_password,operator_slot)
+          SELECT ${email},${await hashPassword(password)},${user.id},${name},true,available.slot
+          FROM (SELECT (SELECT min(slot) FROM generate_series(1,4) AS free(slot) WHERE NOT EXISTS (SELECT 1 FROM estoque_users occupied WHERE occupied.owner_id=${user.id} AND occupied.active AND occupied.operator_slot=free.slot)) AS slot) available WHERE available.slot IS NOT NULL
+          ON CONFLICT DO NOTHING RETURNING id`;
+        if (!created.length) return fail(res,409,'Limite de quatro operadores ativos atingido ou e-mail já cadastrado. Atualize a lista e confira.');
+        return res.json({ok:true});
+      }
+      if (action==='cashier-update') {
+        const mode=body.mode;
+        if (typeof body.id!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.id)
+          || !['suspend','release','reset'].includes(mode) || mode==='reset'&&!passwordOk(password)) {
+          return fail(res,400,'Confira os dados do operador.');
+        }
+        const active=mode==='reset'?null:mode==='release';
+        const newHash=mode==='reset'?await hashPassword(password):null;
+        const changed=await sql`
+          WITH changed AS (
+            UPDATE estoque_users AS operator SET active=coalesce(${active},operator.active),password_hash=coalesce(${newHash},operator.password_hash),
+              operator_slot=CASE WHEN ${mode==='release'} AND NOT operator.active THEN available.slot ELSE operator.operator_slot END,
+              must_change_password=CASE WHEN ${mode==='reset'} THEN true ELSE operator.must_change_password END
+            FROM (SELECT (SELECT min(slot) FROM generate_series(1,4) AS free(slot) WHERE NOT EXISTS (SELECT 1 FROM estoque_users occupied WHERE occupied.owner_id=${user.id} AND occupied.active AND occupied.operator_slot=free.slot)) AS slot) available
+            WHERE operator.id=${body.id} AND operator.owner_id=${user.id}
+              AND (${mode!=='release'} OR operator.active OR available.slot IS NOT NULL) RETURNING operator.id
+          ), revoked AS (
+            DELETE FROM estoque_sessions WHERE user_id IN (SELECT id FROM changed)
+          ) SELECT id FROM changed`;
+        if (!changed.length) return fail(res,409,'Operador indisponível ou limite de quatro operadores ativos atingido.');
+        return res.json({ok:true});
+      }
+    }
+    if (user.owner_id) return fail(res,403,'Seu acesso é exclusivo do caixa.');
     if (user.email!==adminEmail) return fail(res,403,'Acesso exclusivo do administrador.');
     if (action==='admin-list') return res.json({users:await sql`
       SELECT id,email,active,invited_at,activated_at,invite_expires_at,sale_ref,
-        CASE WHEN NOT active THEN 'suspended' WHEN password_hash<>'' THEN 'active'
+        CASE WHEN NOT active THEN 'suspended' WHEN must_change_password THEN 'password' WHEN password_hash<>'' THEN 'active'
              WHEN invite_expires_at>now() THEN 'pending' ELSE 'expired' END AS status,
         password_hash='' AS pending
-      FROM estoque_users WHERE email<>${adminEmail} ORDER BY invited_at DESC NULLS LAST,email`});
+      FROM estoque_users WHERE owner_id IS NULL AND email<>${adminEmail} ORDER BY invited_at DESC NULLS LAST,email`});
     if (action==='admin-invite' || action==='admin-reinvite') {
       const saleRef=typeof body.saleRef==='string' ? body.saleRef.trim() : '';
       if (!emailOk(email) || email===adminEmail || saleRef.length>100) return fail(res,400,'Confira o e-mail e a referência da venda.');
@@ -173,9 +231,11 @@ export default async function(req,res) {
       return res.json({code,expiresAt:accounts[0].invite_expires_at});
     }
     if (action==='create') {
-      if (!passwordOk(password) || !emailOk(email) || email===adminEmail) return fail(res,400,'Confira o e-mail e a senha inicial de pelo menos 12 caracteres.');
+      if (!passwordOk(password) || !emailOk(email) || email===adminEmail ||
+          (body.saleRef!=null && (typeof body.saleRef!=='string' || body.saleRef.trim().length>100))) return fail(res,400,'Confira o e-mail e a senha inicial de pelo menos 12 caracteres.');
       const created=await sql`
-        INSERT INTO estoque_users(email,password_hash) VALUES(${email},${await hashPassword(password)})
+        INSERT INTO estoque_users(email,password_hash,must_change_password,sale_ref)
+        VALUES(${email},${await hashPassword(password)},true,${body.saleRef?.trim() || ''})
         ON CONFLICT(email) DO NOTHING RETURNING id`;
       if (!created.length) return fail(res,409,'Este e-mail já está cadastrado.');
       return res.json({ok:true});
@@ -188,7 +248,7 @@ export default async function(req,res) {
       const updated=await sql`
         WITH changed AS (
           UPDATE estoque_users SET password_hash=coalesce(${newHash},password_hash),
-             active=coalesce(${active},active) WHERE id=${body.id} AND email<>${adminEmail}
+             active=coalesce(${active},active),must_change_password=CASE WHEN ${action==='admin-reset'} THEN true ELSE must_change_password END WHERE id=${body.id} AND owner_id IS NULL AND email<>${adminEmail}
           AND (${action!=='admin-reset'} OR password_hash<>'') RETURNING id
         ), revoked AS (
           DELETE FROM estoque_sessions WHERE user_id IN (SELECT id FROM changed)
@@ -198,6 +258,7 @@ export default async function(req,res) {
     }
     return fail(res,404,'Operação indisponível.');
   } catch (error) {
+    if (action==='cashier-update' && error.code==='23505') return fail(res,409,'A vaga mudou. Atualize a lista de operadores.');
     console.error('Venda Estoque IA',action,error.code ?? error.name);
     return fail(res,503,'O serviço está temporariamente indisponível. Tente novamente.');
   }

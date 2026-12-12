@@ -1,11 +1,11 @@
-const units = {UN:'Unidade', KG:'Quilograma', G:'Grama', L:'Litro', ML:'Mililitro', M:'Metro', 'M²':'Metro quadrado', CX:'Caixa', PCT:'Pacote', DZ:'Dúzia', PAR:'Par', KIT:'Kit'};
+const units = {UN:'Unidade', KG:'Quilograma', G:'Grama', L:'Litro', ML:'Mililitro', M:'Metro', 'M²':'Metro quadrado', CX:'Caixa', PCT:'Pacote', DZ:'Dúzia', PAR:'Par', KIT:'Kit', FD:'Fardo', SC:'Saco', BD:'Balde', RL:'Rolo', BR:'Barra', CH:'Chapa', 'M³':'Metro cúbico', T:'Tonelada', PL:'Palete'};
 const spokenUnits = {
   unidade:'UN', unidades:'UN', un:'UN', quilo:'KG', quilos:'KG', quilograma:'KG',
   quilogramas:'KG', kg:'KG', grama:'G', gramas:'G', g:'G', litro:'L', litros:'L',
   l:'L', mililitro:'ML', mililitros:'ML', ml:'ML', metro:'M', metros:'M', m:'M',
   'metro quadrado':'M²', 'metros quadrados':'M²', 'm²':'M²', caixa:'CX', caixas:'CX',
   cx:'CX', pacote:'PCT', pacotes:'PCT', pct:'PCT', duzia:'DZ', duzias:'DZ', dz:'DZ',
-  par:'PAR', pares:'PAR', kit:'KIT', kits:'KIT'
+  par:'PAR', pares:'PAR', kit:'KIT', kits:'KIT', fardo:'FD', fardos:'FD', fd:'FD', saco:'SC', sacos:'SC', sc:'SC', balde:'BD', bd:'BD', rolo:'RL', rl:'RL', barra:'BR', br:'BR', chapa:'CH', ch:'CH', 'metro cubico':'M³', 'metros cubicos':'M³', m3:'M³', 'm³':'M³', tonelada:'T', toneladas:'T', t:'T', palete:'PL', paletes:'PL', pallet:'PL', pl:'PL'
 };
 const words = {zero:0, meio:.5, meia:.5, um:1, uma:1, dois:2, duas:2, tres:3, quatro:4, cinco:5,
   seis:6, sete:7, oito:8, nove:9, dez:10, onze:11, doze:12, treze:13, quatorze:14, quinze:15,
@@ -55,7 +55,7 @@ function parseMovement(raw) {
 }
 function convertQuantity(qty, source, target) {
   if (!source || source===target) return qty;
-  const scale = {G:['massa',1], KG:['massa',1000], ML:['volume',1], L:['volume',1000]};
+  const scale = {G:['massa',1], KG:['massa',1000], T:['massa',1000000], 'M³':['volume',1000000], ML:['volume',1], L:['volume',1000]};
   if (scale[source] && scale[target] && scale[source][0]===scale[target][0]) return qty*scale[source][1]/scale[target][1];
   return null;
 }
@@ -77,17 +77,18 @@ function findSimilar(query,products) {
   return products.map(product=>{
     const terms=tokens([product.name,product.sku,product.aliases,product.category].join(' '));
     const score=search.reduce((sum,word)=>sum+Math.max(0,...terms.map(term=>term===word?3:word.length>=4&&term.length>=4&&distance(word,term)<=1?1:0)),0);
-    return {product,score:score+(exact===norm(product.sku)||exact===norm(product.name)?100:0)};
+    return {product,score:score+(exact===norm(product.barcode)&&exact?200:exact===norm(product.sku)||exact===norm(product.name)?100:0)};
   }).filter(item=>item.score>0).sort((a,b)=>b.score-a.score).map(item=>item.product);
 }
 function applyMovement(next,product,movement) {
   const cost=product.cost;
+  const lotAllocations=typeof updateProductLots==='function'?updateProductLots(product,movement):[];
   if (movement.type==='purchase') {
     product.cost=(product.qty*product.cost+movement.qty*movement.price+movement.fee)/(product.qty+movement.qty);
     product.qty=roundedQty(product.qty+movement.qty);
   } else {
     product.qty=roundedQty(product.qty-movement.qty);
   }
-  next.moves.push({...movement,supplier:movement.type==='purchase'?(movement.supplier||'').trim():'',
+  next.moves.push({...movement,lotAllocations,supplier:movement.type==='purchase'?(movement.supplier||'').trim():'',
     uid:crypto.randomUUID(),name:product.name,sku:product.sku,unit:product.unit,cost});
 }

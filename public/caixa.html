@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Caixa | Venda Estoque IA</title><link rel="icon" href="/venda-icon-192.png">
+  <link rel="stylesheet" href="/caixa.css">
+</head>
+<body>
+<header class="top"><div><h1>Caixa</h1><p id="cashierIdentity">Venda Estoque IA</p></div><nav><a href="/app" id="backStore" hidden>Voltar ao estoque</a><a href="/senha.html">Alterar senha</a><button id="cashierExit" type="button">Sair</button></nav></header>
+<main>
+<p role="status" id="cashierStatus"></p>
+<div id="cashierReady" hidden>
+<div class="register">
+<section>
+  <h2>Adicionar produtos</h2>
+  <form id="itemSearch"><label>Código de barras, SKU ou nome <input name="query" placeholder="Leia o código ou digite para buscar" autocomplete="off" required></label><button>Localizar</button></form>
+  <div id="itemResults"></div>
+  <h2>Carrinho</h2>
+  <div class="table-wrap"><table><thead><tr><th>Produto</th><th>Quantidade</th><th>Subtotal</th><th></th></tr></thead><tbody id="cartRows"></tbody></table></div>
+  <p id="cartEmpty">Adicione um produto para iniciar.</p>
+</section>
+<section>
+  <h2>Pagamento</h2>
+  <form id="payment"><p class="sale-total">Total <strong id="cashierTotal">R$ 0,00</strong></p>
+    <label>Forma de pagamento <select name="method"><option value="dinheiro">Dinheiro</option><option value="pix">Pix</option><option value="credito">Cartão de crédito</option><option value="debito">Cartão de débito</option><option value="outro">Outro</option></select></label>
+    <label id="cashReceived">Valor recebido <input name="received" type="number" min="0" step=".01"></label><p id="cashChange"></p>
+    <button id="completeSale" disabled>Finalizar venda</button><button id="reloadCashier" type="button" class="secondary">Atualizar estoque</button>
+  </form>
+</section>
+</div>
+<section><h2>Vendas do dia</h2><p id="dailyCashier"></p><div id="paymentsSummary" class="payment-summary"></div><div id="cashierSales"></div></section>
+<section id="operatorsPanel" hidden>
+  <h2>Operadores de caixa</h2><p>Até quatro operadores ativos. Cada operador entra com o próprio e-mail e troca a senha temporária no primeiro acesso.</p>
+  <form id="operatorForm" class="operator-form"><label>Nome do operador <input name="name" maxlength="80" required></label><label>E-mail <input name="email" type="email" maxlength="254" required></label><label>Senha temporária <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><button>Criar operador</button></form>
+  <p id="operatorStatus" role="status"></p><div id="operatorList"></div>
+</section>
+<section id="cashierGuide"><h2>Tutorial do caixa</h2><ol><li>O proprietário abre Caixa e cria os operadores com e-mail e senha temporária.</li><li>O operador entra com a própria conta e define a senha definitiva.</li><li>No caixa, leia o código de barras, informe as quantidades, confira o carrinho e escolha como recebeu.</li><li>Finalize a venda uma vez. O app atualiza o estoque e disponibiliza o comprovante no histórico do dia.</li></ol><h3>Perguntas frequentes</h3><details><summary>O caixa recebe o pagamento?</summary><p>O app registra a forma escolhida. Receba o dinheiro, Pix ou cartão pelo seu meio habitual antes de finalizar.</p></details><details><summary>O que acontece ao suspender um operador?</summary><p>A sessão é encerrada e uma vaga é liberada. As vendas já registradas continuam no histórico.</p></details></section>
+</div>
+</main>
+<dialog id="receipt"><h2>Comprovante de venda</h2><p>Registro não fiscal</p><div id="receiptContent"></div><div class="receipt-actions"><button id="printReceipt" type="button">Imprimir</button> <button id="closeReceipt" class="secondary" type="button">Fechar</button></div></dialog>
+<script src="/caixa.js"></script>
+<script src="/suporte.js"></script>
+</body>
+</html>

@@ -31,7 +31,7 @@ loginForm.onsubmit=async event=>{
     const result=await response.json();
     if (!response.ok) throw Error(result.error||'Falha ao entrar.');
     remember(result.workspace);
-    location.replace(result.admin?'/admin.html':'/app');
+    location.replace(result.mustChange?'/senha.html?primeiro=1':result.cashier?'/caixa.html':result.admin?'/admin.html':'/app');
   } catch(error){message.textContent=error.message}
   finally {submit.disabled=false}
 };

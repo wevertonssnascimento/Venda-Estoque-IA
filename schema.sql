@@ -22,3 +22,11 @@ ALTER TABLE estoque_users
   ADD COLUMN IF NOT EXISTS activated_at timestamptz,
   ADD COLUMN IF NOT EXISTS sale_ref text;
 CREATE UNIQUE INDEX IF NOT EXISTS estoque_users_invite_token_idx ON estoque_users(invite_token) WHERE invite_token IS NOT NULL;
+
+ALTER TABLE estoque_users ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false;
+
+ALTER TABLE estoque_users ADD COLUMN IF NOT EXISTS owner_id uuid REFERENCES estoque_users(id), ADD COLUMN IF NOT EXISTS operator_name text;
+CREATE INDEX IF NOT EXISTS estoque_users_owner_idx ON estoque_users(owner_id) WHERE owner_id IS NOT NULL;
+
+ALTER TABLE estoque_users ADD COLUMN IF NOT EXISTS operator_slot smallint CHECK (operator_slot BETWEEN 1 AND 4);
+CREATE UNIQUE INDEX IF NOT EXISTS estoque_users_active_slot_idx ON estoque_users(owner_id,operator_slot) WHERE owner_id IS NOT NULL AND active;

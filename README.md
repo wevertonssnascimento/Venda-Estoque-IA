@@ -15,3 +15,9 @@ No inventário, abra QR no produto e imprima ou baixe a etiqueta. Em Vendas e co
 No painel de assinantes, gere um convite para o e-mail do cliente e copie o link. O cliente tem sete dias para definir a senha, e o cadastro muda de pendente para ativo após a confirmação. A referência do pedido é opcional. Para trocar um convite expirado, use Gerar novo convite.
 
 A Visão geral filtra os indicadores e gráficos por mês, categoria e produto. Em Personalizar, salve o nome e a logo e copie o link de entrada da empresa para usar a identificação em outro aparelho.
+
+Em Personalizar, selecione o perfil do comércio para receber sugestões de categorias e configurar o prazo de alerta de validade. Os produtos podem ter código de barras, local no estoque e controle por lote. A Visão geral reúne ações de reposição, validade e revisão de preços.
+
+No painel administrativo, Criar acesso manual permite registrar e-mail e senha temporária. O cliente troca a senha no primeiro acesso antes de abrir o estoque.
+
+Na aba Caixa, adicione produtos pelo nome, SKU ou código de barras e confirme a forma de pagamento depois de receber. O proprietário administra até quatro operadores de caixa ativos. Cada operador define uma senha definitiva no primeiro login e registra vendas com identificação própria. Os comprovantes são registros não fiscais. O tutorial, o fluxo de trabalho e as perguntas frequentes ficam em Ferramentas. Use a caixa Suporte para ajuda sobre as telas.

@@ -37,8 +37,12 @@ function parseInvoiceXml(text) {
   const items=all(info,'det').map(line=>{
     const product=all(line,'prod')[0];
     const unit=value(product,'uCom');
+    const barcode=value(product,'cEAN');
+    const traces=all(product,'rastro');
+    const lot=traces.length===1?traces[0]:null;
     return {name:value(product,'xProd'),code:value(product,'cProd'),unit:invoiceUnit(unit),originalUnit:unit,
-      qty:value(product,'qCom'),price:value(product,'vUnCom')};
+      qty:value(product,'qCom'),price:value(product,'vUnCom'),barcode:/^[0-9]{4,32}$/.test(barcode)?barcode:'',
+      lotCode:value(lot,'nLote'),lotExpiry:value(lot,'dVal')};
   });
   if (items.length===0 || items.length>500) throw Error('A nota precisa conter de 1 a 500 itens.');
   return {key,supplier:value(all(info,'emit')[0],'xNome'),date:(value(issue,'dhEmi')||value(issue,'dEmi')).slice(0,10),items};
@@ -119,7 +123,7 @@ function bindInvoices({getState,save}) {
       select.required=true;
       select.add(new Option('Selecione um produto ou crie um novo',''));
       select.add(new Option('Criar produto','new'));
-      const suggested=findSimilar(item.name||'',products);
+      const suggested=findSimilar(item.barcode||item.name||'',products);
       const order=[...suggested,...products.filter(p=>!suggested.includes(p))];
       for (const p of order) select.add(new Option((suggested.includes(p)?'Sugestão · ':'')+p.name+' · '+p.sku+' · '+p.unit,p.id));
       match.append(select);
@@ -137,7 +141,10 @@ function bindInvoices({getState,save}) {
       remove.textContent='Remover item';
       remove.onclick=()=>row.remove();
       row.append(legend,field('Descrição','name',item.name,{max:180}),match,unit,
-        field('Quantidade','qty',item.qty,{type:'number'}),field('Custo unitário','price',item.price,{type:'number'}),remove);
+        field('Quantidade','qty',item.qty,{type:'number'}),field('Custo unitário','price',item.price,{type:'number'}),
+        field('Lote','lotCode',item.lotCode,{max:64,required:false}),
+        field('Validade','lotExpiry',item.lotExpiry,{type:'date',required:false}),
+        field('Código de barras','barcode',item.barcode,{max:32,required:false}),remove);
       rows.append(row);
     }
     for (const item of draft.items) addItem(item);
@@ -169,14 +176,15 @@ function bindInvoices({getState,save}) {
           if (!name || !quantity || quantity<0 || !Number.isFinite(price) || price<0) throw Error('Confira nome, quantidade e custo dos itens.');
           let product=next.products.find(p=>p.id===value('product'));
           if (!product && value('product')==='new') {
-            product={id:crypto.randomUUID(),name,unit,qty:0,min:0,cost:price,price,category:'',aliases:''};
+            product={id:crypto.randomUUID(),name,unit,qty:0,min:0,cost:price,price,category:'',aliases:'',
+              barcode:value('barcode').trim(),trackLots:Boolean(value('lotCode').trim()),lots:[]};
             next.products.push(product);
           }
           if (!product) throw Error('Selecione o produto para '+name+'.');
           const converted=convertQuantity(quantity,unit,product.unit);
           const qty=roundedQty(converted);
           if (converted===null || qty<=0) throw Error('Confira a unidade de '+name+'.');
-          applyMovement(next,product,{id:product.id,type:'purchase',qty,price:price*quantity/qty,fee:0,date,supplier,invoiceKey:key});
+          applyMovement(next,product,{id:product.id,type:'purchase',qty,price:price*quantity/qty,fee:0,date,supplier,invoiceKey:key,lotCode:value('lotCode'),lotExpiry:value('lotExpiry')});
         }
         next.invoices.push({key,supplier,date,source,archived:true,items:rows.children.length});
         await save(next,false,{...archive,key});

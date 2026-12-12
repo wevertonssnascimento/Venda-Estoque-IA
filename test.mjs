@@ -115,3 +115,26 @@ test('dashboard reflects month, category and catalog funnel',()=>{
   assert.equal(empty.daily.length,29);
   assert.equal(empty.gross,0);
 });
+
+test('commerce validates unique barcodes and lots for each company',()=>{
+  const first=product('a',{barcode:'0123456789012',unit:'M³',location:'Corredor A',qty:1.25,trackLots:true,lots:[{code:'L1',expiry:'2026-12-22',qty:1.25}]});
+  const prepared=prepareStock({...snapshot([first]),commerce:{profile:'deposito',alertDays:14}},empty,false);
+  assert.equal(prepared.state.products[0].barcode,'0123456789012');
+  assert.equal(prepared.state.commerce.profile,'deposito');
+  assert.throws(()=>prepareStock(snapshot([first,product('b',{barcode:first.barcode})]),empty,false),/código de barras/);
+  assert.throws(()=>prepareStock(snapshot([{...first,qty:2}]),empty,false),/soma dos lotes/);
+});
+test('checkout uses available lots by expiration and records change',async()=>{
+  const {buildCheckout}=await import('./private/checkout.js');
+  const stock={products:[product('a',{sku:'PRD-000001',qty:3,unit:'KG',price:20,trackLots:true,lots:[
+    {code:'expired',expiry:'2026-12-01',qty:1},{code:'later',expiry:'2026-12-24',qty:1},{code:'earlier',expiry:'2026-12-16',qty:1}
+  ]})],moves:[],invoices:[]};
+  const who={saleId:'sale-1',id:'login-1',operator:'Teste'};
+  const sale=buildCheckout(stock,[{id:'a',qty:1.5}],{method:'dinheiro',received:3500},who,'2026-12-12');
+  assert.equal(sale.total,3000);
+  assert.equal(sale.change,500);
+  assert.deepEqual(stock.moves[0].lotAllocations.map(x=>[x.code,x.qty]),[['earlier',1],['later',.5]]);
+  assert.deepEqual(stock.products[0].lots.map(x=>[x.code,x.qty]),[['expired',1],['later',.5]]);
+  assert.throws(()=>buildCheckout(stock,[{id:'a',qty:1}],{method:'pix'},who,'2026-12-12'),/Saldo disponível/);
+  assert.equal(prepareStock(stock,empty,false).state.tillSales[0].operator,'Teste');
+});

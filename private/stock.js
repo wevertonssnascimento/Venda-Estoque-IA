@@ -1,6 +1,7 @@
+import {validateCommerce,normalizeCommerceProduct,validateMovementLots} from './commerce.js';
 import {validInvoiceAsset} from './invoice-files.js';
 
-const units = new Set(['UN','KG','G','L','ML','M','M²','CX','PCT','DZ','PAR','KIT']);
+const units = new Set(['UN','KG','G','L','ML','M','M²','CX','PCT','DZ','PAR','KIT','FD','SC','BD','RL','BR','CH','M³','T','PL']);
 const types = new Set(['sale','purchase','loss']);
 const bounded = (value, length) => typeof value==='string' && value.length<=length;
 const decimal = value => Number.isFinite(value) && value>=0 && value<=1e12;
@@ -21,11 +22,31 @@ function validateInvoices(invoices) {
   return invoices;
 }
 
+function validateTillSales(sales) {
+  if (sales==null) return [];
+  if (!Array.isArray(sales)) throw Error('Histórico de caixa inválido.');
+  const saleIds=new Set();
+  const money=value=>Number.isSafeInteger(value)&&value>=0;
+  for (const sale of sales) {
+    if (!sale || !validId(sale.id) || saleIds.has(sale.id) || !validId(sale.actorId)
+      || !bounded(sale.operator,80) || !/^\d{4}-\d\d-\d\d$/.test(sale.date) || !bounded(sale.createdAt,40)
+      || !['dinheiro','pix','credito','debito','outro'].includes(sale.method)
+      || ![sale.total,sale.received,sale.change].every(money) || sale.received-sale.total!==sale.change
+      || !Array.isArray(sale.lines) || !sale.lines.length || sale.lines.length>100
+      || !sale.lines.every(line=>line && validId(line.id) && bounded(line.name,180) && bounded(line.sku,96)
+        && units.has(line.unit) && decimal(line.qty) && line.qty>0 && decimal(line.price) && money(line.total))
+      || sale.lines.reduce((sum,line)=>sum+line.total,0)!==sale.total) throw Error('Venda de caixa inválida.');
+    saleIds.add(sale.id);
+  }
+  return sales;
+}
+
 export function prepareStock(input, current, importing) {
   if (!input || !Array.isArray(input.products) || !Array.isArray(input.moves)) throw Error('Dados de estoque inválidos.');
   const catalog = Object.assign(Object.create(null),current.catalog);
   const used = new Set(Object.values(catalog).map(sku=>sku.toUpperCase()));
   const ids = new Set();
+  const barcodes=new Set();
   let last = current.last;
   const products = input.products.map(p=>{
     if (!p || !validId(p.id) || ids.has(p.id) || !bounded(p.name,180) || !p.name.trim()
@@ -39,7 +60,7 @@ export function prepareStock(input, current, importing) {
       used.add(catalog[p.id].toUpperCase());
       last=Math.max(last,skuNumber(catalog[p.id]));
     }
-    return {...p, name:p.name.trim(), unit:p.unit || 'UN'};
+    return normalizeCommerceProduct({...p,name:p.name.trim(),unit:p.unit||'UN'},barcodes);
   });
   if (importing) {
     if (Number.isSafeInteger(input.lastSku) && input.lastSku>=0 && input.lastSku<1e12) last=Math.max(last,input.lastSku);
@@ -63,13 +84,15 @@ export function prepareStock(input, current, importing) {
   const moves=input.moves.map(m=>{
     if (!m || !validId(m.id) || !types.has(m.type) || !/^\d{4}-\d\d-\d\d$/.test(m.date)
       || (m.invoiceKey!=null && !/^\d{44}$/.test(m.invoiceKey)) || !bounded(m.name,180) || !bounded(m.supplier ?? '',180) || ![m.qty,m.price,m.fee,m.cost].every(decimal) || !m.qty
+      || (m.lineTotal!=null && !decimal(m.lineTotal))
       || (m.unit!=null && !units.has(m.unit))) throw Error('Movimentação inválida.');
+    validateMovementLots(m);
     return {...m, sku:catalog[m.id] || (bounded(m.sku,96) ? m.sku : ''), unit:m.unit || productUnits.get(m.id) || 'UN'};
   });
   const invoices=validateInvoices(input.invoices ?? []);
   const keys=new Set(invoices.map(note=>note.key));
   if (moves.some(move=>move.invoiceKey && (move.type!=='purchase' || !keys.has(move.invoiceKey)))) throw Error('Movimentação sem nota vinculada.');
-  return {state:{products,moves,invoices,brand:input.brand,lastSku:last},catalog,last};
+  return {state:{products,moves,invoices,brand:input.brand,commerce:validateCommerce(input.commerce),tillSales:validateTillSales(input.tillSales),lastSku:last},catalog,last};
 }
 
 export async function inventory(sql, req, res, user, session, body) {

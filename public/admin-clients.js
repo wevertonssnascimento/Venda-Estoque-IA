@@ -9,7 +9,7 @@ async function run(fn) {
   try { $('msg').textContent=''; await fn(); }
   catch (error) { $('msg').textContent=error.message; }
 }
-const statusNames={active:'Ativo',pending:'Convite pendente',expired:'Convite expirado',suspended:'Suspenso'};
+const statusNames={active:'Ativo',pending:'Convite pendente',expired:'Convite expirado',suspended:'Suspenso',password:'Aguardando troca de senha'};
 const formatDate=value=>new Date(value).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
 let loading=false;
 async function load() {
@@ -94,6 +94,20 @@ $('invite').onsubmit=event=>{
       showInvite(result);
       await load();
     } finally { submit.disabled=false; }
+  });
+};
+$('manualAccess').onsubmit=event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  run(async()=>{
+    const submit=form.querySelector('button');
+    submit.disabled=true;
+    try {
+      await api('create',Object.fromEntries(new FormData(form)));
+      form.reset();
+      await load();
+      $('msg').textContent='Acesso criado. Informe a senha temporária ao cliente por um canal privado.';
+    } finally {submit.disabled=false}
   });
 };
 $('exit').onclick=()=>run(async()=>{await api('logout');location.replace('/')});

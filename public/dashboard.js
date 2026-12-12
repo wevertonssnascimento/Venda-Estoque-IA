@@ -3,7 +3,7 @@ function dashboardData(state,{month,category,product}) {
   const ids=new Set(products.map(p=>p.id));
   const moves=state.moves.filter(m=>m.date.startsWith(month) && ((!category && !product) || ids.has(m.id)));
   const sales=moves.filter(m=>m.type==='sale');
-  const gross=sales.reduce((total,m)=>total+m.qty*m.price,0);
+  const gross=sales.reduce((total,m)=>total+(m.lineTotal??m.qty*m.price),0);
   const fees=sales.reduce((total,m)=>total+m.fee,0);
   const cost=sales.reduce((total,m)=>total+m.qty*m.cost,0);
   const loss=moves.filter(m=>m.type==='loss').reduce((total,m)=>total+m.qty*m.cost,0);
@@ -11,7 +11,7 @@ function dashboardData(state,{month,category,product}) {
   for(const m of moves) {
     const day=grouped.get(m.date) || {gross:0,sale:0,purchase:0,loss:0};
     day[m.type]++;
-    if(m.type==='sale') day.gross+=m.qty*m.price;
+    if(m.type==='sale') day.gross+=(m.lineTotal??m.qty*m.price);
     grouped.set(m.date,day);
   }
   const [year,monthNumber]=month.split('-').map(Number);
@@ -21,7 +21,7 @@ function dashboardData(state,{month,category,product}) {
   for (const m of sales) {
     const item=ranking.get(m.id)||{name:m.name,qty:0,unit:m.unit,gross:0};
     item.qty+=m.qty;
-    item.gross+=m.qty*m.price;
+    item.gross+=(m.lineTotal??m.qty*m.price);
     ranking.set(m.id,item);
   }
   return {products,moves,sales,gross,fees,result:gross-fees-cost-loss,daily,
