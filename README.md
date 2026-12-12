@@ -11,3 +11,7 @@ Em Vendas e compras, envie o XML da NF-e/NFC-e ou fotografe o DANFE. O reconheci
 No Android, instale pelo Chrome. No iPhone, use Safari, Compartilhar e Adicionar à Tela de Início. O estoque precisa de conexão.
 
 No inventário, abra QR no produto e imprima ou baixe a etiqueta. Em Vendas e compras, toque em Ler QR do produto e aponte a câmera. Confira o item selecionado, informe o tipo e a quantidade e registre a movimentação. O tutorial e as perguntas frequentes estão em Ferramentas.
+
+No painel de assinantes, gere um convite para o e-mail do cliente e copie o link. O cliente tem sete dias para definir a senha, e o cadastro muda de pendente para ativo após a confirmação. A referência do pedido é opcional. Para trocar um convite expirado, use Gerar novo convite.
+
+A Visão geral filtra os indicadores e gráficos por mês, categoria e produto. Em Personalizar, salve o nome e a logo e copie o link de entrada da empresa para usar a identificação em outro aparelho.

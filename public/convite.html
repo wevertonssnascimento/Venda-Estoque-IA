@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Ativar acesso | Venda Estoque IA</title>
+  <link rel="icon" href="/venda-icon-192.png">
+  <style>body{font:16px system-ui;background:#172b50;margin:0;min-height:100vh;display:grid;place-items:center;color:#172b50}main{background:#fff;border-radius:20px;padding:24px;width:min(420px,82vw)}label{display:block;margin-top:12px}input,button{box-sizing:border-box;width:100%;font:inherit;margin:6px 0;padding:12px;border:1px solid #ccd5e4;border-radius:8px}button{background:#245bd5;color:white;cursor:pointer}p{line-height:1.45}</style>
+</head>
+<body>
+<main>
+  <img src="/venda-icon-192.png" width="56" height="56" alt="">
+  <h1>Ativar Venda Estoque IA</h1>
+  <p>Defina a sua senha com pelo menos 12 caracteres. Depois, entre com o e-mail informado ao vendedor.</p>
+  <form id="claim">
+    <label>Nova senha <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+    <label>Confirme a senha <input name="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+    <button>Ativar meu acesso</button>
+  </form>
+  <p id="msg" role="status"></p>
+  <a id="login" href="/">Ir para o login</a>
+</main>
+<script src="/convite.js"></script>
+</body>
+</html>

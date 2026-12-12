@@ -1,1 +1,37 @@
-<!doctype html><html lang="pt-BR"><link rel="icon" href="/venda-icon-192.png"><link rel="apple-touch-icon" href="/venda-icon-192.png"><meta name="apple-mobile-web-app-title" content="Venda Estoque IA"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="/manifest.webmanifest"><title>Venda Estoque IA</title><style>body{font:16px system-ui;background:#172b50;display:grid;place-items:center;min-height:100vh;margin:0}main{background:white;border-radius:20px;padding:28px;width:min(340px,80vw)}input,button{box-sizing:border-box;width:100%;padding:13px;margin:8px 0 16px;border:1px solid #ccd5e4;border-radius:9px;font:inherit}button{background:#245bd5;color:white;border:0}</style><main><img src="/venda-icon-192.png" width="64" height="64" alt="" style="border-radius:14px"><h1>Venda Estoque IA</h1><h2>Entrar</h2><form><label>E-mail<input name="email" autocomplete="username" type="email" required></label><label>Senha<input name="password" autocomplete="current-password" type="password" required></label><button>Confirmar</button></form><a href="/admin.html">Administração</a><p role="status" id="msg"></p></main><script>document.querySelector('form').onsubmit=async e=>{e.preventDefault();try{const r=await fetch('/api/auth?action=login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});const j=await r.json();if(!r.ok)throw Error(j.error||'Falha');location.replace(j.admin?'/admin.html':'/app')}catch(e){document.getElementById('msg').textContent=e.message}};if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');</script></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#152849">
+  <meta name="apple-mobile-web-app-title" content="Venda Estoque IA">
+  <link rel="icon" href="/venda-icon-192.png">
+  <link rel="apple-touch-icon" href="/venda-icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/entrada.css">
+  <title>Venda Estoque IA</title>
+</head>
+<body>
+<main class="entry">
+  <header class="identity">
+    <img id="entryLogo" src="/venda-icon-192.png" alt="" width="80" height="80">
+    <h1 id="entryName">Venda Estoque IA</h1>
+    <p id="entryBrandName">Estoque, vendas e compras</p>
+  </header>
+  <section class="entry-form" aria-labelledby="entryTitle">
+    <h2 id="entryTitle">Entre na sua conta</h2>
+    <p class="intro">Acesse o estoque da sua empresa.</p>
+    <form id="loginForm">
+      <label>E-mail<input name="email" autocomplete="username" type="email" maxlength="254" required></label>
+      <label>Senha<input name="password" autocomplete="current-password" type="password" maxlength="128" required></label>
+      <button>Entrar</button>
+    </form>
+    <p role="status" id="msg"></p>
+    <div class="entry-links"><a href="/admin.html">Administração</a><a href="/" id="genericLogin" hidden>Usar entrada padrão</a></div>
+    <button id="installEntry" type="button" hidden>Instalar aplicativo</button>
+    <p id="iosInstall" class="intro" hidden>No Safari, use Compartilhar e Adicionar à Tela de Início.</p>
+  </section>
+</main>
+<script src="/entrada.js"></script>
+</body>
+</html>

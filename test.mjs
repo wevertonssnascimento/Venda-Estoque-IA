@@ -98,3 +98,20 @@ test('QR etiqueta a stable product ID and can be read back',async()=>{
   assert.equal(run('qrProduct('+JSON.stringify(scanned.data)+')'),'item-1');
   assert.equal(run('qrProduct("https://example.invalid")'),null);
 });
+
+test('dashboard reflects month, category and catalog funnel',()=>{
+  vm.runInContext(readFileSync('public/dashboard.js','utf8'),browser);
+  const sample={products:[product('a',{category:'Frios'}),product('b',{category:'Frios'}),product('c',{category:'Outros'})],
+    moves:[{...movement,id:'a',type:'sale',qty:.5,price:20,date:'2026-12-01'},{...movement,id:'a',type:'purchase',date:'2026-12-05'},
+    {...movement,id:'b',type:'loss',date:'2026-12-08'},{...movement,id:'c',type:'sale',date:'2026-11-01'}]};
+  const report=run('dashboardData('+JSON.stringify(sample)+', {month:"2026-12",category:"Frios",product:""})');
+  assert.equal(report.gross,10);
+  assert.equal(report.products.length,2);
+  assert.equal(report.moved,2);
+  assert.equal(report.sold,1);
+  assert.equal(report.daily.length,31);
+  assert.equal(report.daily[0].gross,10);
+  const empty=run('dashboardData({products:[],moves:[]},{month:"2028-02",category:"",product:""})');
+  assert.equal(empty.daily.length,29);
+  assert.equal(empty.gross,0);
+});

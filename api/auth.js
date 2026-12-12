@@ -61,6 +61,19 @@ export default async function(req,res) {
       SELECT u.id,u.email,u.password_hash FROM estoque_sessions s
       JOIN estoque_users u ON u.id=s.user_id
       WHERE s.token=${session} AND s.expires_at>now() AND u.active`)[0];
+    if (action==='login-brand' && req.method==='GET') {
+      const workspace=req.query.workspace;
+      if (typeof workspace!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(workspace)) {
+        return fail(res,404,'Empresa indisponível.');
+      }
+      const [row]=await sql`
+        SELECT i.data->'brand'->>'name' AS name,i.data->'brand'->>'logo' AS logo
+        FROM estoque_inventory i JOIN estoque_users u ON u.id=i.user_id WHERE u.id=${workspace} AND u.active`;
+      if (!row) return fail(res,404,'Empresa indisponível.');
+      const logo=typeof row.logo==='string' && row.logo.length<600000 &&
+        /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(row.logo) ? row.logo : '';
+      return res.json({name:typeof row.name==='string'?row.name.slice(0,80):'',logo});
+    }
     if (action==='app' && req.method==='GET') {
       const user=await getUser();
       if (!user) return res.redirect(302,'/');
@@ -90,7 +103,21 @@ export default async function(req,res) {
         RETURNING token`;
       if (!created.length) return fail(res,401,'Credenciais inválidas.');
       cookie(res,value,age);
-      return res.json({ok:true,admin:user.email===adminEmail});
+      return res.json({ok:true,admin:user.email===adminEmail,workspace:user.id});
+    }
+    if (action==='accept-invite') {
+      const code=body.code;
+      if (typeof code!=='string' || !/^[a-f0-9]{64}$/.test(code) || !passwordOk(password)) {
+        return fail(res,400,'Confira o convite e escolha uma senha de pelo menos 12 caracteres.');
+      }
+      if (!(await limit(sql,'accept-invite:'+ip,30))) return fail(res,429,'Tente mais tarde.');
+      const [account]=await sql`
+        UPDATE estoque_users SET password_hash=${await hashPassword(password)},invite_token=NULL,
+          invite_expires_at=NULL,activated_at=now()
+        WHERE invite_token=${digest(code)} AND invite_expires_at>now() AND active AND password_hash=''
+        RETURNING email`;
+      if (!account) return fail(res,410,'Convite expirado, usado ou suspenso. Solicite um novo link ao vendedor.');
+      return res.json({ok:true,email:account.email});
     }
     if (action==='setup-admin') {
       if (!(await limit(sql,'setup:'+ip,10))) return fail(res,429,'Tente mais tarde.');
@@ -125,7 +152,26 @@ export default async function(req,res) {
     }
     if (user.email!==adminEmail) return fail(res,403,'Acesso exclusivo do administrador.');
     if (action==='admin-list') return res.json({users:await sql`
-      SELECT id,email,active FROM estoque_users WHERE email<>${adminEmail} ORDER BY email`});
+      SELECT id,email,active,invited_at,activated_at,invite_expires_at,sale_ref,
+        CASE WHEN NOT active THEN 'suspended' WHEN password_hash<>'' THEN 'active'
+             WHEN invite_expires_at>now() THEN 'pending' ELSE 'expired' END AS status,
+        password_hash='' AS pending
+      FROM estoque_users WHERE email<>${adminEmail} ORDER BY invited_at DESC NULLS LAST,email`});
+    if (action==='admin-invite' || action==='admin-reinvite') {
+      const saleRef=typeof body.saleRef==='string' ? body.saleRef.trim() : '';
+      if (!emailOk(email) || email===adminEmail || saleRef.length>100) return fail(res,400,'Confira o e-mail e a referência da venda.');
+      const code=randomBytes(32).toString('hex');
+      const codeHash=digest(code);
+      const accounts=action==='admin-invite' ? await sql`
+        INSERT INTO estoque_users(email,password_hash,invite_token,invite_expires_at,invited_at,sale_ref)
+        VALUES(${email},'',${codeHash},now()+interval '7 days',now(),${saleRef})
+        ON CONFLICT(email) DO NOTHING RETURNING id,invite_expires_at` : await sql`
+        UPDATE estoque_users SET invite_token=${codeHash},invite_expires_at=now()+interval '7 days'
+        WHERE email=${email} AND email<>${adminEmail} AND active AND password_hash=''
+        RETURNING id,invite_expires_at`;
+      if (!accounts.length) return fail(res,409,action==='admin-invite'?'Este e-mail já consta no painel.':'Convite indisponível. Confira se o cadastro está pendente e liberado.');
+      return res.json({code,expiresAt:accounts[0].invite_expires_at});
+    }
     if (action==='create') {
       if (!passwordOk(password) || !emailOk(email) || email===adminEmail) return fail(res,400,'Confira o e-mail e a senha inicial de pelo menos 12 caracteres.');
       const created=await sql`
@@ -142,7 +188,8 @@ export default async function(req,res) {
       const updated=await sql`
         WITH changed AS (
           UPDATE estoque_users SET password_hash=coalesce(${newHash},password_hash),
-             active=coalesce(${active},active) WHERE id=${body.id} AND email<>${adminEmail} RETURNING id
+             active=coalesce(${active},active) WHERE id=${body.id} AND email<>${adminEmail}
+          AND (${action!=='admin-reset'} OR password_hash<>'') RETURNING id
         ), revoked AS (
           DELETE FROM estoque_sessions WHERE user_id IN (SELECT id FROM changed)
         ) SELECT id FROM changed`;

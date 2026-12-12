@@ -14,3 +14,11 @@ CREATE TABLE IF NOT EXISTS estoque_invoice_files(
   content bytea NOT NULL CHECK (octet_length(content) <= 2000000),
   PRIMARY KEY(user_id, invoice_key)
 );
+
+ALTER TABLE estoque_users
+  ADD COLUMN IF NOT EXISTS invite_token text,
+  ADD COLUMN IF NOT EXISTS invite_expires_at timestamptz,
+  ADD COLUMN IF NOT EXISTS invited_at timestamptz,
+  ADD COLUMN IF NOT EXISTS activated_at timestamptz,
+  ADD COLUMN IF NOT EXISTS sale_ref text;
+CREATE UNIQUE INDEX IF NOT EXISTS estoque_users_invite_token_idx ON estoque_users(invite_token) WHERE invite_token IS NOT NULL;
