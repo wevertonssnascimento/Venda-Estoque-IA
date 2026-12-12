@@ -1,3 +1,16 @@
 CREATE TABLE IF NOT EXISTS estoque_users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE NOT NULL, password_hash text NOT NULL, active boolean NOT NULL DEFAULT true);
 CREATE TABLE IF NOT EXISTS estoque_sessions(token text PRIMARY KEY, user_id uuid REFERENCES estoque_users(id), expires_at timestamptz NOT NULL);
-CREATE TABLE IF NOT EXISTS estoque_limits(bucket text PRIMARY KEY, attempts integer NOT NULL, expires_at timestamptz NOT NULL);
+CREATE TABLE IF NOT EXISTS estoque_limits(bucket text PRIMARY KEY, attempts integer NOT NULL, expires_at timestamptz NOT NULL);CREATE TABLE IF NOT EXISTS estoque_inventory(
+  user_id uuid PRIMARY KEY REFERENCES estoque_users(id),
+  revision integer NOT NULL CHECK (revision > 0),
+  data jsonb NOT NULL,
+  catalog jsonb NOT NULL,
+  last_sku bigint NOT NULL CHECK (last_sku >= 0)
+);
+CREATE TABLE IF NOT EXISTS estoque_invoice_files(
+  user_id uuid NOT NULL REFERENCES estoque_users(id),
+  invoice_key text NOT NULL,
+  file_type text NOT NULL CHECK (file_type IN ('xml','jpg')),
+  content bytea NOT NULL CHECK (octet_length(content) <= 2000000),
+  PRIMARY KEY(user_id, invoice_key)
+);

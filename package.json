@@ -1,1 +1,16 @@
-{"type": "module", "dependencies": {"@neondatabase/serverless": "^1.0.2"}, "private": true}
+{
+  "type": "module",
+  "dependencies": {
+    "@neondatabase/serverless": "1.0.2",
+    "@tesseract.js-data/por": "1.0.0",
+    "jsqr": "1.4.0",
+    "qrcode-generator": "1.4.4",
+    "tesseract.js": "6.0.1"
+  },
+  "private": true,
+  "name": "venda-estoque-ia",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test.mjs"
+  }
+}

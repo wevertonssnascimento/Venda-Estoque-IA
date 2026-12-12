@@ -1,3 +1,157 @@
-import {neon} from '@neondatabase/serverless';import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto';import {readFile} from 'node:fs/promises';
-const hash=x=>createHash('sha256').update(x).digest('hex');const encode=p=>{const s=randomBytes(16).toString('hex');return s+':'+scryptSync(p,s,64).toString('hex')};const verify=(p,h)=>{const [s,k]=h.split(':');return timingSafeEqual(scryptSync(p,s,64),Buffer.from(k,'hex'))};
-export default async function(req,res){res.setHeader('Cache-Control','no-store');try{const sql=neon(process.env.DATABASE_URL),a=req.query.action,b=typeof req.body==='string'?JSON.parse(req.body):req.body||{},t=(req.headers.cookie||'').match(/(?:^|;\s*)estoque_session=([a-f0-9]+)/)?.[1]||'';if(req.method==='POST'&&(!req.headers.origin||new URL(req.headers.origin).host!==req.headers.host))return res.status(403).end();const user=async()=> (await sql`SELECT u.id,u.email,u.password_hash FROM estoque_sessions s JOIN estoque_users u ON u.id=s.user_id WHERE s.token=${hash(t)} AND s.expires_at>now() AND u.active`)[0];const set=(v,age)=>res.setHeader('Set-Cookie',`estoque_session=${v}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`);if(a==='app'&&req.method==='GET'){const u=await user();if(!u)return res.redirect(302,'/');const h=await readFile(new URL('../private/app.html',import.meta.url),'utf8');return res.setHeader('Content-Type','text/html; charset=utf-8').send(h.replace('<head>','<head><script>window.accountId='+JSON.stringify(u.id)+'</script>'));}if(req.method!=='POST')return res.status(405).end();if(a==='logout'){await sql`DELETE FROM estoque_sessions WHERE token=${hash(t)}`;set('',0);return res.json({ok:true})}if(a==='login'||a==='create'){const bucket=hash(a+String(req.headers['x-vercel-forwarded-for']||'unknown'));const [r]=await sql`INSERT INTO estoque_limits VALUES(${bucket},1,now()+interval '15 minutes') ON CONFLICT(bucket) DO UPDATE SET attempts=CASE WHEN estoque_limits.expires_at<now() THEN 1 ELSE estoque_limits.attempts+1 END,expires_at=CASE WHEN estoque_limits.expires_at<now() THEN now()+interval '15 minutes' ELSE estoque_limits.expires_at END RETURNING attempts`;if(r.attempts>10)return res.status(429).json({error:'Tente mais tarde'});if(typeof b.email!=='string'||typeof b.password!=='string'||b.password.length>128)return res.status(400).end();const email=b.email.trim().toLowerCase();if(a==='create'){if(b.emailAdmin!=='wevertonssnascimento@gmail.com'||!process.env.ESTOQUE_ADMIN_SECRET||typeof b.secret!=='string'||!timingSafeEqual(Buffer.from(hash(b.secret)),Buffer.from(hash(process.env.ESTOQUE_ADMIN_SECRET))))return res.status(403).json({error:'Acesso negado'});if(b.password.length<12||!/^\S+@\S+\.\S+$/.test(email))return res.status(400).json({error:'E-mail válido e senha de 12 caracteres necessários'});await sql`INSERT INTO estoque_users(email,password_hash) VALUES(${email},${encode(b.password)})`;return res.json({ok:true})}const [u]=await sql`SELECT * FROM estoque_users WHERE email=${email} AND active`;if(!u||!verify(b.password,u.password_hash))return res.status(401).json({error:'Credenciais inválidas'});const token=randomBytes(32).toString('hex');await sql`INSERT INTO estoque_sessions VALUES(${hash(token)},${u.id},now()+interval '7 days')`;set(token,604800);return res.json({ok:true})}if(['admin-list','admin-block','admin-enable','admin-reset'].includes(a)){if(b.emailAdmin!=='wevertonssnascimento@gmail.com'||!process.env.ESTOQUE_ADMIN_SECRET||typeof b.secret!=='string'||!timingSafeEqual(Buffer.from(hash(b.secret)),Buffer.from(hash(process.env.ESTOQUE_ADMIN_SECRET))))return res.status(403).json({error:'Acesso negado'});if(a==='admin-list')return res.json({users:await sql`SELECT id,email,active FROM estoque_users ORDER BY email`});if(typeof b.id!=='string'||! /^[0-9a-f-]{36}$/i.test(b.id))return res.status(400).json({error:'ID inválido'});if(a==='admin-reset'){if(typeof b.password!=='string'||b.password.length<12||b.password.length>128)return res.status(400).json({error:'Senha inválida'});await sql.transaction([sql`UPDATE estoque_users SET password_hash=${encode(b.password)} WHERE id=${b.id}::uuid`,sql`DELETE FROM estoque_sessions WHERE user_id=${b.id}::uuid`]);}else{await sql.transaction([sql`UPDATE estoque_users SET active=${a==='admin-enable'} WHERE id=${b.id}::uuid`,sql`DELETE FROM estoque_sessions WHERE user_id=${b.id}::uuid`]);}return res.json({ok:true});}if(a==='password'){const u=await user();if(!u||typeof b.old!=='string'||typeof b.password!=='string'||b.password.length<12||b.password.length>128||!verify(b.old,u.password_hash))return res.status(400).json({error:'Dados inválidos'});await sql.transaction([sql`UPDATE estoque_users SET password_hash=${encode(b.password)} WHERE id=${u.id}`,sql`DELETE FROM estoque_sessions WHERE user_id=${u.id}`]);set('',0);return res.json({ok:true})}return res.status(404).end()}catch(e){return res.status(500).json({error:'Falha na operação'})}}
+import {neon} from '@neondatabase/serverless';
+import {randomBytes,scrypt,timingSafeEqual,createHash} from 'node:crypto';
+import {promisify} from 'node:util';
+import {readFile} from 'node:fs/promises';
+import {invoiceFile} from '../private/invoice-files.js';
+import {inventory} from '../private/stock.js';
+
+const adminEmail='wevertonssnascimento@gmail.com';
+const digest=value=>createHash('sha256').update(value).digest('hex');
+const derive=promisify(scrypt);
+const hashPassword=async password=>{
+  const salt=randomBytes(16).toString('hex');
+  return salt+':'+(await derive(password,salt,64)).toString('hex');
+};
+async function verify(password, stored) {
+  const [,salt,key]=/^([a-f0-9]{32}):([a-f0-9]{128})$/.exec(stored ?? '') ?? [];
+  const actual=await derive(password,salt ?? '0'.repeat(32),64);
+  return Boolean(key && timingSafeEqual(actual,Buffer.from(key,'hex')));
+}
+const passwordOk=password=>typeof password==='string' && password.length>=12 && password.length<=128;
+const emailOk=email=>email.length<=254 && /^\S+@\S+\.\S+$/.test(email);
+const fail=(res,status,error)=>res.status(status).json({error});
+const age=604800;
+const cookie=(res,value,seconds)=>res.setHeader('Set-Cookie',
+  'estoque_session='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+seconds);
+async function limit(sql,id,max) {
+  const [result]=await sql`
+    INSERT INTO estoque_limits VALUES(${digest(id)},1,now()+interval '15 minutes')
+    ON CONFLICT(bucket) DO UPDATE SET
+      attempts=CASE WHEN estoque_limits.expires_at<now() THEN 1 ELSE least(estoque_limits.attempts+1,10000) END,
+      expires_at=CASE WHEN estoque_limits.expires_at<now() THEN now()+interval '15 minutes' ELSE estoque_limits.expires_at END
+    RETURNING attempts`;
+  return result.attempts<=max;
+}
+function requestOrigin(req) {
+  try {
+    const origin=new URL(req.headers.origin);
+    return origin.host===req.headers.host && origin.protocol==='https:';
+  } catch { return false; }
+}
+export default async function(req,res) {
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('X-Frame-Options','DENY');
+  if (req.method==='POST' && !requestOrigin(req)) return fail(res,403,'Origem inválida.');
+  let body;
+  try {
+    body=typeof req.body==='string' ? JSON.parse(req.body) : req.body ?? {};
+    if (!body || Array.isArray(body) || typeof body!=='object') throw Error();
+  } catch { return fail(res,400,'Dados inválidos.'); }
+  const action=req.query.action;
+  const email=typeof body.email==='string' ? body.email.trim().toLowerCase() : '';
+  const password=body.password;
+  const token=(req.headers.cookie ?? '').match(/(?:^|;\s*)estoque_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+  const session=digest(token ?? '');
+  try {
+    const connection=process.env.VENDA_ESTOQUE_DATABASE_URL || process.env.DATABASE_URL;
+    if (!connection) return fail(res,503,'O banco de dados ainda não está configurado.');
+    const sql=neon(connection);
+    const getUser=async()=>token && (await sql`
+      SELECT u.id,u.email,u.password_hash FROM estoque_sessions s
+      JOIN estoque_users u ON u.id=s.user_id
+      WHERE s.token=${session} AND s.expires_at>now() AND u.active`)[0];
+    if (action==='app' && req.method==='GET') {
+      const user=await getUser();
+      if (!user) return res.redirect(302,'/');
+      const html=await readFile(new URL('../private/app.html',import.meta.url),'utf8');
+      return res.setHeader('Content-Type','text/html; charset=utf-8')
+        .send(html.replace('<head>','<head><script>window.accountId='+JSON.stringify(user.id)+'</script>'));
+    }
+    if (action==='invoice-file' && req.method==='GET') return await invoiceFile(sql,req,res,await getUser());
+    if (action==='inventory') return await inventory(sql,req,res,await getUser(),session,body);
+    if (req.method!=='POST') return fail(res,405,'Método indisponível.');
+    if (action==='logout') {
+      await sql`DELETE FROM estoque_sessions WHERE token=${session}`;
+      cookie(res,'',0);
+      return res.json({ok:true});
+    }
+    const ip=String(req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0];
+    if (action==='login') {
+      if (!emailOk(email) || typeof password!=='string' || password.length>128) return fail(res,401,'Credenciais inválidas.');
+      if (!(await limit(sql,'login:ip:'+ip,35)) || !(await limit(sql,'login:email:'+email,15))) return fail(res,429,'Tente mais tarde.');
+      const [user]=await sql`SELECT id,email,password_hash,active FROM estoque_users WHERE email=${email}`;
+      if (!(await verify(password,user?.password_hash)) || !user?.active) return fail(res,401,'Credenciais inválidas.');
+      const value=randomBytes(32).toString('hex');
+      const created=await sql`
+        INSERT INTO estoque_sessions(token,user_id,expires_at)
+        SELECT ${digest(value)}, id, now()+interval '7 days' FROM estoque_users
+        WHERE id=${user.id} AND active AND password_hash=${user.password_hash}
+        RETURNING token`;
+      if (!created.length) return fail(res,401,'Credenciais inválidas.');
+      cookie(res,value,age);
+      return res.json({ok:true,admin:user.email===adminEmail});
+    }
+    if (action==='setup-admin') {
+      if (!(await limit(sql,'setup:'+ip,10))) return fail(res,429,'Tente mais tarde.');
+      const expected=process.env.ESTOQUE_SETUP_HASH ?? '';
+      const code=body.code;
+      if (!/^[a-f0-9]{64}$/.test(expected) || !passwordOk(password) || typeof code!=='string' || code.length>128
+        || !timingSafeEqual(Buffer.from(digest(code)),Buffer.from(expected))
+        || !(Date.parse(process.env.ESTOQUE_SETUP_EXPIRES)>Date.now())) return fail(res,403,'Código inválido ou expirado.');
+      const created=await sql`
+        INSERT INTO estoque_users(email,password_hash) VALUES(${adminEmail},${await hashPassword(password)})
+        ON CONFLICT(email) DO NOTHING RETURNING id`;
+      if (!created.length) return fail(res,409,'O administrador já está cadastrado.');
+      return res.json({ok:true});
+    }
+    const user=await getUser();
+    if (!user) return fail(res,401,'Sessão encerrada. Entre novamente.');
+    if (action==='password') {
+      if (!(await limit(sql,'password:'+user.id,10))) return fail(res,429,'Tente mais tarde.');
+      if (typeof body.old!=='string' || body.old.length>128 || !passwordOk(password) || !(await verify(body.old,user.password_hash))) {
+        return fail(res,400,'Confira a senha atual e escolha uma nova com pelo menos 12 caracteres.');
+      }
+      const updated=await sql`
+        WITH changed AS (
+          UPDATE estoque_users SET password_hash=${await hashPassword(password)}
+          WHERE id=${user.id} AND password_hash=${user.password_hash} RETURNING id
+        ), revoked AS (
+          DELETE FROM estoque_sessions WHERE user_id IN (SELECT id FROM changed)
+        ) SELECT id FROM changed`;
+      if (!updated.length) return fail(res,409,'A senha mudou. Entre novamente.');
+      cookie(res,'',0);
+      return res.json({ok:true});
+    }
+    if (user.email!==adminEmail) return fail(res,403,'Acesso exclusivo do administrador.');
+    if (action==='admin-list') return res.json({users:await sql`
+      SELECT id,email,active FROM estoque_users WHERE email<>${adminEmail} ORDER BY email`});
+    if (action==='create') {
+      if (!passwordOk(password) || !emailOk(email) || email===adminEmail) return fail(res,400,'Confira o e-mail e a senha inicial de pelo menos 12 caracteres.');
+      const created=await sql`
+        INSERT INTO estoque_users(email,password_hash) VALUES(${email},${await hashPassword(password)})
+        ON CONFLICT(email) DO NOTHING RETURNING id`;
+      if (!created.length) return fail(res,409,'Este e-mail já está cadastrado.');
+      return res.json({ok:true});
+    }
+    if (['admin-block','admin-enable','admin-reset'].includes(action)) {
+      if (typeof body.id!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.id)) return fail(res,400,'Cliente inválido.');
+      if (action==='admin-reset' && !passwordOk(password)) return fail(res,400,'Informe uma senha com pelo menos 12 caracteres.');
+      const newHash=action==='admin-reset' ? await hashPassword(password) : null;
+      const active=action==='admin-reset' ? null : action==='admin-enable';
+      const updated=await sql`
+        WITH changed AS (
+          UPDATE estoque_users SET password_hash=coalesce(${newHash},password_hash),
+             active=coalesce(${active},active) WHERE id=${body.id} AND email<>${adminEmail} RETURNING id
+        ), revoked AS (
+          DELETE FROM estoque_sessions WHERE user_id IN (SELECT id FROM changed)
+        ) SELECT id FROM changed`;
+      if (!updated.length) return fail(res,404,'Cliente não encontrado.');
+      return res.json({ok:true});
+    }
+    return fail(res,404,'Operação indisponível.');
+  } catch (error) {
+    console.error('Venda Estoque IA',action,error.code ?? error.name);
+    return fail(res,503,'O serviço está temporariamente indisponível. Tente novamente.');
+  }
+}

@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+import {prepareStock} from './private/stock.js';
+
+const voice=readFileSync('public/inventory.js','utf8');
+const invoice=readFileSync('public/invoice.js','utf8');
+const browser=vm.createContext({norm:text=>String(text).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()});
+vm.runInContext(voice+'\n'+invoice,browser);
+const run=expression=>JSON.parse(vm.runInContext('JSON.stringify('+expression+')',browser));
+const empty={catalog:{},last:0};
+const product=(id,fields={})=>({id,name:'Queijo',qty:1.25,min:.5,cost:20,price:30,...fields});
+const snapshot=(products,moves=[],invoices=[])=>({products,moves,invoices});
+const movement={id:'a',type:'purchase',qty:.75,price:14,fee:0,cost:15,date:'2026-12-12',name:'Queijo',supplier:'Serra Azul'};
+const key='3'.repeat(44);
+test('SKU sequences are tenant scoped and retain removed codes across restore',()=>{
+  const first=prepareStock(snapshot([product('a')]),empty,false);
+  const removal=prepareStock(snapshot([]),first,true);
+  const second=prepareStock(snapshot([product('b',{sku:'PRD-000001'})]),removal,true);
+  assert.equal(first.state.products[0].sku,'PRD-000001');
+  assert.equal(second.state.products[0].sku,'PRD-000002');
+  assert.equal(prepareStock(snapshot([product('c')]),empty,false).state.products[0].sku,'PRD-000001');
+  const restored=prepareStock(snapshot([product('a'),product('b')]),second,true);
+  assert.deepEqual(restored.state.products.map(p=>p.sku),['PRD-000001','PRD-000002']);
+});
+test('legacy units and high SKUs survive while fractional purchases retain supplier',()=>{
+  const first=prepareStock(snapshot([product('a',{sku:'PRD-000030'})],[movement]),empty,true);
+  assert.equal(first.state.products[0].unit,'UN');
+  assert.equal(first.state.moves[0].qty,.75);
+  assert.equal(first.state.moves[0].supplier,'Serra Azul');
+  assert.equal(prepareStock(snapshot([product('b')]),first,false).state.products[0].sku,'PRD-000031');
+});
+test('registers spoken and typed products including fractional starting quantity',()=>{
+  const draft=run('parseRegistration("Cadastrar Queijo minas, quilo, preço 30, custo 20, estoque inicial 1,5")');
+  assert.deepEqual(draft,{name:'Queijo minas',qty:1.5,unit:'KG',price:30,cost:20});
+  assert.equal(run('findSimilar("camizetas",[{name:"Camiseta branca",sku:"PRD-000001"}])')[0].sku,'PRD-000001');
+});
+test('understands fractional incoming stock with supplier and weighted cost',()=>{
+  assert.deepEqual(run('parseMovement("recebi 1,5 quilo de queijo do fornecedor serra azul por 20 reais cada")'),
+    {query:'queijo',supplier:'serra azul',unit:'KG',qty:1.5,price:20,type:'purchase'});
+  assert.equal(run('parseMovement("vendi meio quilo de queijo").qty'),.5);
+  assert.equal(run('convertQuantity(500,"G","KG")'),.5);
+  assert.equal(run('convertQuantity(2,"CX","UN")'),null);
+});
+test('recognizes photo rows with original size and unit cost',()=>{
+  const text='FORNECEDOR: Serra Azul\n12/12/2026\n'+key+'\n123 QUEIJO MINAS KG 1,500 20,00 30,00';
+  const result=run('parseInvoicePhoto('+JSON.stringify(text)+')');
+  assert.equal(result.supplier,'Serra Azul');
+  assert.equal(result.key,key);
+  assert.equal(result.items[0].qty,'1.500');
+  assert.equal(result.items[0].price,'20.00');
+  assert.equal(result.items[0].unit,'KG');
+});
+test('rejects duplicate notes and retains confirmed invoice metadata',()=>{
+  const invoiceRecord={key,supplier:'Serra Azul',date:'2026-12-12',source:'foto',items:1};
+  const entry={...movement,invoiceKey:key};
+  const first=prepareStock(snapshot([product('a')],[entry],[invoiceRecord]),empty,false);
+  assert.equal(first.state.invoices[0].key,key);
+  assert.equal(first.state.moves[0].invoiceKey,key);
+  assert.throws(()=>prepareStock(snapshot([],[],[invoiceRecord,invoiceRecord]),empty,false),/duplicada/);
+});
+test('compiles browser inline scripts and checks PWA icon files',()=>{
+  for (const path of ['private/app.html','public/index.html','public/admin.html','public/senha.html']) {
+    for (const [,script] of readFileSync(path,'utf8').matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)) new vm.Script(script);
+  }
+  const manifest=JSON.parse(readFileSync('public/manifest.webmanifest','utf8'));
+  assert.equal(manifest.name,'Venda Estoque IA');
+  for (const icon of manifest.icons) {
+    const png=readFileSync('public'+icon.src);
+    assert.equal(png.readUInt32BE(16),Number(icon.sizes.split('x')[0]));
+  }
+});
+
+test('QR etiqueta a stable product ID and can be read back',async()=>{
+  const {default:generate}=await import('qrcode-generator');
+  const {default:decode}=await import('jsqr');
+  vm.runInContext(readFileSync('public/qr.js','utf8'),browser);
+  const payload=run('qrPayload("item-1")');
+  const qr=generate(0,'M');
+  qr.addData(payload);
+  qr.make();
+  const scale=5,margin=4;
+  const size=(qr.getModuleCount()+margin*2)*scale;
+  const pixels=new Uint8ClampedArray(size*size*4).fill(255);
+  for(let row=0;row<qr.getModuleCount();row++){
+    for(let col=0;col<qr.getModuleCount();col++){
+      if(qr.isDark(row,col)){
+        for(let y=0;y<scale;y++)for(let x=0;x<scale;x++){
+          const at=(((row+margin)*scale+y)*size+(col+margin)*scale+x)*4;
+          pixels.fill(0,at,at+3);
+        }
+      }
+    }
+  }
+  const scanned=decode(pixels,size,size);
+  assert.equal(scanned.data,payload);
+  assert.equal(run('qrProduct('+JSON.stringify(scanned.data)+')'),'item-1');
+  assert.equal(run('qrProduct("https://example.invalid")'),null);
+});

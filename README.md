@@ -1,4 +1,13 @@
-# Meu Estoque IA V4
-Crie um projeto Neon separado, execute schema.sql, configure DATABASE_URL e ESTOQUE_ADMIN_SECRET (segredo longo aleatório) na Vercel. Publique este diretório como projeto Node separado. Acesse /admin.html para criar clientes; / para login; /senha.html para alteração. Android: Chrome > Instalar aplicativo; iOS: Safari > Compartilhar > Adicionar à Tela de Início. Requer HTTPS e internet. Dados de estoque permanecem locais, separados por ID de conta no navegador, não sincronizados nem criptografados. Não é migração automática da V3: exporte backup e importe após login. Teste em Preview antes de vender. Não inclua segredos no GitHub.
+# Venda Estoque IA
 
-V5: painel exclusivo do proprietário wevertonssnascimento@gmail.com. A senha administrativa é ESTOQUE_ADMIN_SECRET, definida no servidor, não no código. O painel permite listar, criar, bloquear, liberar e redefinir senhas; bloqueio e redefinição revogam sessões. O segredo é mantido no campo de senha durante o uso do painel, sem armazenamento persistente. Bloqueio impede novas requisições autenticadas, mas não apaga dados locais nem fecha instantaneamente páginas já abertas. Testar antes de produção.
+Aplicativo de estoque e vendas por empresa. Use `npm ci`, `npm test` e `npm run build`. Na Vercel, configure `DATABASE_URL` para um banco Neon exclusivo e aplique `schema.sql` antes da implantação.
+
+A ativação do administrador exige `ESTOQUE_SETUP_HASH` (SHA-256 de um código aleatório de uso único) e `ESTOQUE_SETUP_EXPIRES` (data ISO 8601 futura). Abra `/admin.html#ativar` para definir a senha do proprietário. Depois da ativação, remova as duas variáveis. Crie o login dos clientes no painel administrativo.
+
+Cada login representa uma empresa. O banco guarda estoque, SKUs já emitidos, movimentações, personalização e lançamentos de notas fiscais. Importe um backup JSON do app anterior em Ferramentas ao migrar de domínio ou conta. A primeira sessão no mesmo domínio também tenta carregar os dados locais da conta.
+
+Em Vendas e compras, envie o XML da NF-e/NFC-e ou fotografe o DANFE. O reconhecimento da foto roda no navegador e pode deixar campos em branco ou interpretar valores incorretamente. Revise a chave, o fornecedor, a data, as quantidades, as unidades e os custos antes de confirmar. O histórico guarda os dados do lançamento e sua chave de acesso. O histórico permite baixar o XML enviado ou a cópia JPEG reduzida da foto. O backup JSON contém os lançamentos e os arquivos fiscais permanecem vinculados à conta.
+
+No Android, instale pelo Chrome. No iPhone, use Safari, Compartilhar e Adicionar à Tela de Início. O estoque precisa de conexão.
+
+No inventário, abra QR no produto e imprima ou baixe a etiqueta. Em Vendas e compras, toque em Ler QR do produto e aponte a câmera. Confira o item selecionado, informe o tipo e a quantidade e registre a movimentação. O tutorial e as perguntas frequentes estão em Ferramentas.
