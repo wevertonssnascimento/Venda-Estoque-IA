@@ -30,3 +30,10 @@ CREATE INDEX IF NOT EXISTS estoque_users_owner_idx ON estoque_users(owner_id) WH
 
 ALTER TABLE estoque_users ADD COLUMN IF NOT EXISTS operator_slot smallint CHECK (operator_slot BETWEEN 1 AND 4);
 CREATE UNIQUE INDEX IF NOT EXISTS estoque_users_active_slot_idx ON estoque_users(owner_id,operator_slot) WHERE owner_id IS NOT NULL AND active;
+
+ALTER TABLE estoque_users
+  ADD COLUMN IF NOT EXISTS mp_subscription_id text,
+  ADD COLUMN IF NOT EXISTS mp_subscription_status text,
+  ADD COLUMN IF NOT EXISTS mp_subscription_link text,
+  ADD COLUMN IF NOT EXISTS mp_subscription_updated_at timestamptz;
+CREATE UNIQUE INDEX IF NOT EXISTS estoque_users_mp_subscription_idx ON estoque_users(mp_subscription_id) WHERE mp_subscription_id IS NOT NULL;

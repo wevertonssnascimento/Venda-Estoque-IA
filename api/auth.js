@@ -67,7 +67,7 @@ export default async function(req,res) {
     const getUser=async()=>token && (await sql`
       SELECT u.id,u.email,u.password_hash,u.must_change_password,u.owner_id,u.operator_name FROM estoque_sessions s
       JOIN estoque_users u ON u.id=s.user_id LEFT JOIN estoque_users parent ON parent.id=u.owner_id
-      WHERE s.token=${session} AND s.expires_at>now() AND u.active AND (u.owner_id IS NULL OR parent.active)`)[0];
+      WHERE s.token=${session} AND s.expires_at>now() AND u.active AND (u.owner_id IS NOT NULL OR u.mp_subscription_id IS NULL OR u.mp_subscription_status='authorized') AND (u.owner_id IS NULL OR parent.active AND (parent.mp_subscription_id IS NULL OR parent.mp_subscription_status='authorized'))`)[0];
     if (action==='login-brand' && req.method==='GET') {
       const workspace=req.query.workspace;
       if (typeof workspace!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(workspace)) {
@@ -94,7 +94,39 @@ export default async function(req,res) {
       const html=await readFile(new URL('../private/app.html',import.meta.url),'utf8');
       const adminTab=user.email===adminEmail?'<button type="button" class="secondary" id="subscribersTab">Painel de assinantes</button>':'';
       return res.setHeader('Content-Type','text/html; charset=utf-8')
-        .send(html.replace('<head>','<head><script>window.accountId='+JSON.stringify(user.id)+'</script>').replace('<!-- subscribers-tab -->',adminTab).replace('<script>\n\'use strict\';','<script src="/offline.js?v=1"></script><script>\n\'use strict\';').replace('</body>','<script src="/reports.js?v=2"></script></body>'));
+        .send(html.replace('<head>','<head><script>window.accountId='+JSON.stringify(user.id)+'</script>').replace('<!-- subscribers-tab -->',adminTab).replace('<script>\n\'use strict\';','<script src="/offline.js?v=1"></script><script>\n\'use strict\';').replace('</body>','<script src="/reports.js?v=2"></script><script src="/subscription.js"></script></body>'));
+    }
+    if (action==='subscription-link' && req.method==='POST') {
+      const user=await getUser();
+      if (!user || user.must_change_password) return fail(res,401,'Entre com sua senha definitiva para continuar.');
+      const accountId=user.email===adminEmail && typeof body.id==='string' ? body.id : user.owner_id || user.id;
+      const [account]=await sql\`SELECT id,email,mp_subscription_status,mp_subscription_link FROM estoque_users WHERE id=\${accountId} AND owner_id IS NULL AND active\`;
+      if (!account || account.email===adminEmail) return fail(res,404,'Conta de cliente não encontrada ou suspensa.');
+      if (account.mp_subscription_status==='authorized') return fail(res,409,'Esta conta já possui assinatura ativa.');
+      if (account.mp_subscription_status==='pending' && account.mp_subscription_link) return res.json({ok:true,email:account.email,status:'pending',url:account.mp_subscription_link});
+      const accessToken=process.env.MERCADOPAGO_ACCESS_TOKEN;
+      if (!accessToken) return fail(res,503,'A integração Mercado Pago não está configurada.');
+      const appUrl=(process.env.APP_URL||'https://meu-estoque-ia.vercel.app').replace(/\\/$/,'');
+      const response=await fetch('https://api.mercadopago.com/preapproval',{
+        method:'POST',
+        headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},
+        body:JSON.stringify({
+          reason:'Venda Estoque IA - assinatura mensal',
+          external_reference:account.id,
+          payer_email:account.email,
+          auto_recurring:{frequency:1,frequency_type:'months',transaction_amount:8.99,currency_id:'BRL'},
+          back_url:appUrl+'/assinatura.html?retorno=1',
+          notification_url:appUrl+'/api/mp-webhook',
+          status:'pending'
+        })
+      });
+      const subscription=await response.json().catch(()=>({}));
+      if (!response.ok || typeof subscription.id!=='string' || typeof subscription.init_point!=='string') {
+        console.error('Mercado Pago subscription create',response.status,subscription.message||subscription.error||'invalid response');
+        return fail(res,response.status===403?424:502,response.status===403?'A conta Mercado Pago ainda não está habilitada para assinaturas recorrentes.':'Não foi possível gerar o link de assinatura.');
+      }
+      await sql\`UPDATE estoque_users SET mp_subscription_id=\${subscription.id},mp_subscription_status=\${subscription.status||'pending'},mp_subscription_link=\${subscription.init_point},mp_subscription_updated_at=now() WHERE id=\${account.id}\`;
+      return res.json({ok:true,email:account.email,status:subscription.status||'pending',url:subscription.init_point});
     }
     if (action==='checkout') {
       const user=await getUser();
@@ -137,10 +169,14 @@ export default async function(req,res) {
     if (action==='login') {
       if (!emailOk(email) || typeof password!=='string' || password.length>128) return fail(res,401,'Credenciais inválidas.');
       if (!(await limit(sql,'login:ip:'+ip,35)) || !(await limit(sql,'login:email:'+email,15))) return fail(res,429,'Tente mais tarde.');
-      const [user]=await sql`SELECT u.id,u.email,u.password_hash,u.active,u.must_change_password,u.owner_id,
-             (u.owner_id IS NULL OR parent.active) AS owner_active
-        FROM estoque_users u LEFT JOIN estoque_users parent ON parent.id=u.owner_id WHERE u.email=${email}`;
+      const [user]=await sql\`SELECT u.id,u.email,u.password_hash,u.active,u.must_change_password,u.owner_id,
+             u.mp_subscription_id,u.mp_subscription_status,u.mp_subscription_link,
+             (u.owner_id IS NULL OR parent.active AND (parent.mp_subscription_id IS NULL OR parent.mp_subscription_status='authorized')) AS owner_active
+        FROM estoque_users u LEFT JOIN estoque_users parent ON parent.id=u.owner_id WHERE u.email=\${email}\`;
       if (!(await verify(password,user?.password_hash)) || !user?.active || !user.owner_active) return fail(res,401,'Credenciais inválidas.');
+      if (!user.owner_id && user.mp_subscription_id && user.mp_subscription_status!=='authorized') {
+        return res.status(402).json({error:'Sua assinatura mensal ainda não está ativa. Conclua o pagamento pelo Mercado Pago.',billingUrl:user.mp_subscription_link||null});
+      }
       const value=randomBytes(32).toString('hex');
       const created=await sql`
         INSERT INTO estoque_sessions(token,user_id,expires_at)
@@ -242,6 +278,7 @@ export default async function(req,res) {
     if (user.email!==adminEmail) return fail(res,403,'Acesso exclusivo do administrador.');
     if (action==='admin-list') return res.json({users:await sql`
       SELECT id,email,active,invited_at,activated_at,invite_expires_at,sale_ref,
+        mp_subscription_status,mp_subscription_updated_at,
         CASE WHEN NOT active THEN 'suspended' WHEN must_change_password THEN 'password' WHEN password_hash<>'' THEN 'active'
              WHEN invite_expires_at>now() THEN 'pending' ELSE 'expired' END AS status,
         password_hash='' AS pending
