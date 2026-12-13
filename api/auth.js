@@ -106,7 +106,7 @@ export default async function(req,res) {
       if (account.mp_subscription_status==='pending' && account.mp_subscription_link) return res.json({ok:true,email:account.email,status:'pending',url:account.mp_subscription_link});
       const accessToken=process.env.MERCADOPAGO_ACCESS_TOKEN;
       if (!accessToken) return fail(res,503,'A integração Mercado Pago não está configurada.');
-      const appUrl=(process.env.APP_URL||'https://meu-estoque-ia.vercel.app').replace(/\\/$/,'');
+      const appUrl=(process.env.APP_URL||'https://meu-estoque-ia.vercel.app').replace(/\/$/,'');
       const response=await fetch('https://api.mercadopago.com/preapproval',{
         method:'POST',
         headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},
