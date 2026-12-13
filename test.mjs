@@ -271,6 +271,9 @@ test('fiscal setup retains the establishment and issuer without storing credenti
 
 test('movement filters distinguish the recorded operator from entries outside checkout',()=>{
   vm.runInContext(readFileSync('public/movement-history.js','utf8'),browser);
+  assert.equal(run('movementValueInCents({qty: 0.375, price: 26.99})'),1012);
+  assert.equal(run('movementValueInCents({qty: 3, price: 10, lineTotal: 27})'),2700);
+  assert.equal(run('movementValueInCents({qty: 3, price: 10, lineTotal: 0})'),0);
   const state={moves:[{id:'a',tillSaleId:'v1'},{id:'b'},{id:'c',tillSaleId:'legacy'}],tillSales:[{id:'v1',actorId:'user-1',operator:'Operadora Ana'}]};
   assert.deepEqual(run('movementOrigins('+JSON.stringify(state)+').map(row=>[row.key,row.label])'),[
     ['operator:user-1','Operadora Ana'],['outside','Fora do Caixa'],['unknown','Caixa não identificado']
