@@ -34,6 +34,7 @@ loginForm.onsubmit=async event=>{
   try {
     const response=await fetch('/api/auth?action=login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(loginForm)))});
     const result=await response.json();
+    if (response.status===402 && result.billingUrl) { location.assign(result.billingUrl); return; }
     if (!response.ok) throw Error(result.error||'Falha ao entrar.');
     remember(result.workspace);
     location.replace(result.mustChange?'/senha.html?primeiro=1':result.cashier?'/caixa.html':'/app');
