@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import {prepareStock} from './private/stock.js';
+import {configuredFiscalIssuer,fiscalUfs,suggestedFiscalIssuer} from './public/fiscal-issuers.js';
 
 const voice=readFileSync('public/inventory.js','utf8');
 const invoice=readFileSync('public/invoice.js','utf8');
@@ -286,4 +287,16 @@ test('fiscal preparation validates numeric and alphanumeric issuer CNPJ and stri
   assert.deepEqual(read('00.000.000/E08G-12'),{...profile,cnpj:'00000000E08G12'});
   assert.equal(read('11.222.333/0001-81').cnpj,'11222333000181');
   assert.throws(()=>read('11.222.333/0001-82'),/dígitos/);
+});
+
+test('manual fiscal issuers follow the establishment UF and the saved choice',()=>{
+  assert.equal(new Set(fiscalUfs).size,27);
+  assert.equal(fiscalUfs.filter(uf=>suggestedFiscalIssuer(uf).name==='Emissor Sebrae').length,25);
+  assert.equal(suggestedFiscalIssuer('PR').name,'WLG Sistemas');
+  assert.equal(suggestedFiscalIssuer('SC').name,'Nota Fiscal Fácil');
+  assert.equal(configuredFiscalIssuer({uf:'MG',issuer:' emissor sebrae '}).name,'Emissor Sebrae');
+  assert.equal(configuredFiscalIssuer({uf:'SC',issuer:'Emissor Sebrae'}),null);
+  assert.equal(configuredFiscalIssuer({uf:'PR',issuer:'WLG Sistemas'}).name,'WLG Sistemas');
+  assert.equal(configuredFiscalIssuer({uf:'SC',issuer:'Nota Fiscal Fácil'}).name,'Nota Fiscal Fácil');
+  assert.equal(configuredFiscalIssuer({issuer:'Emissor Sebrae'}),null);
 });
