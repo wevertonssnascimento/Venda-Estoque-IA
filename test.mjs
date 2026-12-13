@@ -301,7 +301,8 @@ test('fiscal preparation validates numeric and alphanumeric issuer CNPJ and stri
 test('manual fiscal issuers follow the establishment UF and the saved choice',()=>{
   assert.equal(new Set(fiscalUfs).size,27);
   assert.equal(fiscalUfs.filter(uf=>suggestedFiscalIssuer(uf).name==='Emissor Sebrae').length,25);
-  assert.deepEqual(fiscalIssuerOptions('MG').map(option=>option.name),['Emissor Sebrae','Nota Fiscal Fácil']);
+  assert.deepEqual(fiscalIssuerOptions('MG').map(option=>option.name),['Emissor Sebrae','Nota Fiscal Fácil','WLG Sistemas (API)']);
+  assert.equal(configuredFiscalIssuer({uf:'MG',issuer:'WLG Sistemas (API)'}),null);
   assert.equal(configuredFiscalIssuer({uf:'MG',issuer:'Nota Fiscal Fácil'}).linkLabel,'Acessar orientações e app NFF');
   assert.equal(configuredFiscalIssuer({uf:'SP',issuer:'Nota Fiscal Fácil'}),null);
   assert.equal(suggestedFiscalIssuer('PR').name,'WLG Sistemas');

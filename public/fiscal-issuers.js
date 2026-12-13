@@ -28,6 +28,14 @@ const minasNff = Object.freeze({
   source: 'https://www.fazenda.mg.gov.br/noticias/2026/2026.05.13_NFF/'
 });
 
+const wlgApi = Object.freeze({
+  name: 'WLG Sistemas (API)',
+  url: 'https://wlgsistemas.com.br/api-emissao-nfe',
+  linkLabel: 'Ver documentação da API WLG',
+  guidance: 'A opção salva a preferência. A conexão está pendente. Para habilitar a emissão, confirme com a WLG o modelo 65 em MG e valide a integração em homologação.',
+  requiresConnection: true
+});
+
 export function suggestedFiscalIssuer(uf) {
   if (!fiscalUfs.includes(uf)) return null;
   if (uf === 'PR') return parana;
@@ -37,11 +45,11 @@ export function suggestedFiscalIssuer(uf) {
 
 export function fiscalIssuerOptions(uf) {
   const issuer = suggestedFiscalIssuer(uf);
-  if (uf === 'MG') return [issuer, minasNff];
+  if (uf === 'MG') return [issuer, minasNff, wlgApi];
   return issuer ? [issuer] : [];
 }
 
 export function configuredFiscalIssuer(fiscal) {
   const name = fiscal?.issuer?.trim().toLowerCase();
-  return fiscalIssuerOptions(fiscal?.uf).find(option => option.name.toLowerCase() === name) ?? null;
+  return fiscalIssuerOptions(fiscal?.uf).find(option => !option.requiresConnection && option.name.toLowerCase() === name) ?? null;
 }

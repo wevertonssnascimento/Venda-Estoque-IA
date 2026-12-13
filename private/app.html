@@ -393,7 +393,7 @@ function renderIssuerOption(){
     open.textContent=option.linkLabel||'Abrir emissor';
     const guidance=document.createElement('p');
     guidance.className='muted';
-    guidance.textContent=option.guidance+' Salve a escolha para mostrar o atalho no comprovante do caixa.';
+    guidance.textContent=option.requiresConnection?option.guidance:option.guidance+' Salve a escolha para mostrar o atalho no comprovante do caixa.';
     group.append(select,' ',open,guidance);
     if(option.source){
       const official=open.cloneNode();
@@ -406,7 +406,7 @@ function renderIssuerOption(){
 }
 fiscalForm.elements.uf.addEventListener('change',renderIssuerOption);
 for(const uf of 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '))fiscalForm.elements.uf.add(new Option(uf,uf));
-import('/fiscal-issuers.js?v=2').then(module=>{
+import('/fiscal-issuers.js?v=3').then(module=>{
   fiscalIssuerOptions=module.fiscalIssuerOptions;
   renderIssuerOption();
 });
