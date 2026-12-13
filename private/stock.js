@@ -63,13 +63,30 @@ function validateTillSales(sales,availableUnits) {
   return sales;
 }
 
+function normalizeFiscalCnpj(input) {
+  if(input==null||input==='')return '';
+  if(typeof input!=='string'||input.length>24)throw Error('Confira o CNPJ do estabelecimento.');
+  const cnpj=input.trim().toUpperCase().replace(/[.\/-]/g,'');
+  if(!/^[A-Z0-9]{12}[0-9]{2}$/.test(cnpj)||/^(\d)\1{13}$/.test(cnpj))throw Error('Confira o CNPJ do estabelecimento.');
+  const digit=base=>{
+    const sum=[...base].reverse().reduce((total,ch,index)=>total+(ch.charCodeAt(0)-48)*(2+index%8),0);
+    const remainder=sum%11;
+    return remainder<2?0:11-remainder;
+  };
+  const base=cnpj.slice(0,12),first=digit(base);
+  if(cnpj.slice(-2)!==String(first)+digit(base+first))throw Error('Confira os dígitos do CNPJ do estabelecimento.');
+  return cnpj;
+}
 function fiscalProfile(input) {
   if(input==null)return undefined;
   const states=new Set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '));
   if(!states.has(input.uf)||!['homologacao','producao'].includes(input.environment)||!bounded(input.issuer,100)){
     throw Error('Confira a UF, o ambiente e o nome do emissor.');
   }
-  return {uf:input.uf,environment:input.environment,issuer:input.issuer.trim()};
+  const cnpj=normalizeFiscalCnpj(input.cnpj);
+  if(!bounded(input.legalName??'',140)||!bounded(input.stateRegistration??'',24))throw Error('Confira a razão social e a inscrição estadual.');
+  const legalName=input.legalName?.trim(),stateRegistration=input.stateRegistration?.trim();
+  return {uf:input.uf,environment:input.environment,issuer:input.issuer.trim(),...(cnpj?{cnpj}:{}),...(legalName?{legalName}:{}),...(stateRegistration?{stateRegistration}:{})};
 }
 
 export function prepareStock(input, current, importing) {

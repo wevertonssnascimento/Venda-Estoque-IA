@@ -279,3 +279,11 @@ test('invoice automatically selects a unique barcode or compatible exact name',(
   assert.equal(match({name:'Arroz',unit:'KG'}),null);
   assert.equal(match({name:'Arroz',unit:'SC'},[...catalog,{...catalog[1],id:'duplicate'}]),null);
 });
+
+test('fiscal preparation validates numeric and alphanumeric issuer CNPJ and strips extra data',()=>{
+  const profile={uf:'MG',environment:'homologacao',issuer:'Emissor atual',legalName:'Loja de Teste',stateRegistration:'123456789'};
+  const read=cnpj=>prepareStock({...snapshot([]),fiscal:{...profile,cnpj,consumerCpf:'123',token:'secret'}},empty,false).state.fiscal;
+  assert.deepEqual(read('00.000.000/E08G-12'),{...profile,cnpj:'00000000E08G12'});
+  assert.equal(read('11.222.333/0001-81').cnpj,'11222333000181');
+  assert.throws(()=>read('11.222.333/0001-82'),/dígitos/);
+});
