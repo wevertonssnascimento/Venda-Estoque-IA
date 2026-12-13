@@ -178,8 +178,11 @@ test('checkout applies percentage discounts and splits payments with correct cas
   assert.equal(buildCheckout(make(),cart,{method:'credito',discount:{type:'amount',value:500}},who,'2026-12-12').total,2500);
 });
 
-test('stock scanner decodes an EAN-13 image and matches UPC and EAN aliases',async()=>{
-  const zxing=await import('@zxing/library');
+test('browser scanner keeps scanning empty frames and decodes EAN-13',()=>{
+  const zxingBrowser=vm.createContext({});
+  zxingBrowser.window=zxingBrowser;
+  vm.runInContext(readFileSync('node_modules/@zxing/library/umd/index.min.js','utf8'),zxingBrowser);
+  const zxing=zxingBrowser.ZXing;
   const left=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
   const parity=['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
   const pack='789123456789';
@@ -196,8 +199,11 @@ test('stock scanner decodes an EAN-13 image and matches UPC and EAN aliases',asy
     for(let y=10;y<height-10;y++)frame.data.fill(0,(y*width+x)*4,(y*width+x)*4+3);
   }
   const reader=new zxing.MultiFormatReader();
-  reader.setHints(new Map([[zxing.DecodeHintType.POSSIBLE_FORMATS,[zxing.BarcodeFormat.EAN_13]]]));
-  Object.assign(browser,{barcodeFrame:frame,barcodeApi:zxing,barcodeReader:reader,Uint8ClampedArray});
+  const formats=['EAN_13','EAN_8','UPC_A','UPC_E','ITF','CODE_128'].map(name=>zxing.BarcodeFormat[name]);
+  reader.setHints(new Map([[zxing.DecodeHintType.POSSIBLE_FORMATS,formats]]));
+  const blank={width,height,data:new Uint8ClampedArray(width*height*4).fill(255)};
+  Object.assign(browser,{barcodeFrame:frame,blankBarcodeFrame:blank,barcodeApi:zxing,barcodeReader:reader,Uint8ClampedArray});
+  assert.equal(run('readRetailBarcode(blankBarcodeFrame,barcodeApi,barcodeReader)'),null);
   assert.equal(run('readRetailBarcode(barcodeFrame,barcodeApi,barcodeReader)'),code);
   frame.data.fill(255);
   assert.equal(run('readRetailBarcode(barcodeFrame,barcodeApi,barcodeReader)'),null);

@@ -28,7 +28,7 @@ function readRetailBarcode(frame,zxing,reader) {
     const code=result.getText();
     return /^[0-9]{4,32}$/.test(code)?code:null;
   }catch(error){
-    if((typeof zxing.ReaderException==='function' && error instanceof zxing.ReaderException) || ['NotFoundException','FormatException','ChecksumException'].includes(error?.name))return null;
+    if(error instanceof zxing.NotFoundException || error instanceof zxing.FormatException || error instanceof zxing.ChecksumException)return null;
     throw error;
   }
 }
