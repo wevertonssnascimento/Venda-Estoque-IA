@@ -63,6 +63,15 @@ function validateTillSales(sales,availableUnits) {
   return sales;
 }
 
+function fiscalProfile(input) {
+  if(input==null)return undefined;
+  const states=new Set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '));
+  if(!states.has(input.uf)||!['homologacao','producao'].includes(input.environment)||!bounded(input.issuer,100)){
+    throw Error('Confira a UF, o ambiente e o nome do emissor.');
+  }
+  return {uf:input.uf,environment:input.environment,issuer:input.issuer.trim()};
+}
+
 export function prepareStock(input, current, importing) {
   if (!input || !Array.isArray(input.products) || !Array.isArray(input.moves)) throw Error('Dados de estoque inválidos.');
   const customUnits=validateCustomUnits(input.customUnits);
@@ -116,7 +125,7 @@ export function prepareStock(input, current, importing) {
   const invoices=validateInvoices(input.invoices ?? []);
   const keys=new Set(invoices.map(note=>note.key));
   if (moves.some(move=>move.invoiceKey && (move.type!=='purchase' || !keys.has(move.invoiceKey)))) throw Error('Movimentação sem nota vinculada.');
-  return {state:{products,moves,invoices,brand:input.brand,commerce:validateCommerce(input.commerce),tillSales:validateTillSales(input.tillSales,availableUnits),customUnits,lastSku:last},catalog,last};
+  return {state:{products,moves,invoices,brand:input.brand,commerce:validateCommerce(input.commerce),fiscal:fiscalProfile(input.fiscal),tillSales:validateTillSales(input.tillSales,availableUnits),customUnits,lastSku:last},catalog,last};
 }
 
 export async function inventory(sql, req, res, user, session, body) {

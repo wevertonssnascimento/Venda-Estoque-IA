@@ -67,7 +67,7 @@ export function buildCheckout(data,cart,payment,actor,date) {
   if(!Number.isSafeInteger(receivedCash)||receivedCash<(cashPart?.amount??0))throw Error('Confira o valor recebido em dinheiro.');
   const change=receivedCash-(cashPart?.amount??0);
   if(!Number.isSafeInteger(total+change))throw Error('Valor recebido inválido.');
-  const sale={id:actor.saleId,actorId:actor.id,operator:actor.operator,date,createdAt:new Date().toISOString(),
+  const sale={shopName:typeof data.brand?.name==='string'?data.brand.name.slice(0,80):'',id:actor.saleId,actorId:actor.id,operator:actor.operator,date,createdAt:new Date().toISOString(),
     method:payment.method,gross,discount,total,received:total+change,change,payments:payments.map(({method,amount})=>({method,amount})),lines};
   data.moves.push(...moves);
   data.tillSales=[...(data.tillSales||[]),sale];
@@ -75,7 +75,7 @@ export function buildCheckout(data,cart,payment,actor,date) {
 }
 const view=(row,user,date)=>{
   const data=row?.data||{products:[],tillSales:[]};
-  return {revision:row?.revision??0,date,actor:user.id,owner:!user.owner_id,operator:user.operator_name||'Proprietário',
+  return {shopName:typeof data.brand?.name==='string'?data.brand.name.slice(0,80):'',fiscalPrepared:Boolean(data.fiscal?.uf),revision:row?.revision??0,date,actor:user.id,owner:!user.owner_id,operator:user.operator_name||'Proprietário',
     products:data.products.map(p=>({id:p.id,name:p.name,sku:p.sku,unit:p.unit,barcode:p.barcode||'',internalBarcode:p.internalBarcode||'',price:p.price,qty:sellable(p,date)})),
     sales:(data.tillSales||[]).filter(sale=>sale.date===date&&(!user.owner_id||sale.actorId===user.id)).reverse()};
 };

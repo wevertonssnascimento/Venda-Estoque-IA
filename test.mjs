@@ -255,3 +255,17 @@ test('removing a product preserves historical movements and reserves its SKU',()
   assert.deepEqual(removed.state.moves,first.state.moves);
   assert.equal(removed.catalog.a,first.catalog.a);
 });
+
+test('fiscal setup retains the establishment and issuer without storing credentials',()=>{
+  const prepared=prepareStock({...snapshot([]),fiscal:{uf:'MG',environment:'homologacao',issuer:' Emissor atual ',secret:'not stored'}},empty,false);
+  assert.deepEqual(prepared.state.fiscal,{uf:'MG',environment:'homologacao',issuer:'Emissor atual'});
+  assert.throws(()=>prepareStock({...snapshot([]),fiscal:{uf:'XX',environment:'producao',issuer:''}},empty,false),/Confira a UF/);
+});
+
+test('movement filters distinguish the recorded operator from entries outside checkout',()=>{
+  vm.runInContext(readFileSync('public/movement-history.js','utf8'),browser);
+  const state={moves:[{id:'a',tillSaleId:'v1'},{id:'b'},{id:'c',tillSaleId:'legacy'}],tillSales:[{id:'v1',actorId:'user-1',operator:'Operadora Ana'}]};
+  assert.deepEqual(run('movementOrigins('+JSON.stringify(state)+').map(row=>[row.key,row.label])'),[
+    ['operator:user-1','Operadora Ana'],['outside','Fora do Caixa'],['unknown','Caixa não identificado']
+  ]);
+});

@@ -180,13 +180,36 @@ function drawSales(){
 }
 function receipt(sale){
   const content=$('receiptContent');content.replaceChildren();
-  const text=document.createElement('p');text.textContent=new Date(sale.createdAt).toLocaleString('pt-BR')+' · '+sale.operator;
-  const list=document.createElement('ul');
-  for(const line of sale.lines){const li=document.createElement('li');li.textContent=line.name+' × '+qtyFormat(line.qty)+' '+line.unit+' · '+cash(line.total);list.append(li)}
-  const total=document.createElement('p');
-  const breakdown=(sale.payments||[{method:sale.method,amount:sale.total}]).map(part=>paymentLabels[part.method]+' '+cash(part.amount)).join(' · ');
-  total.textContent='Total '+cash(sale.total)+(sale.discount?' · Desconto '+cash(sale.discount):'')+' · '+breakdown+(sale.change?' · Troco '+cash(sale.change):'');
-  content.append(text,list,total);
+  const append=(parent,tag,text)=>{const element=document.createElement(tag);element.textContent=text;parent.append(element);return element};
+  append(content,'h3',sale.shopName||snapshot.shopName||'Venda Estoque IA');
+  append(content,'p','Venda '+sale.id);
+  append(content,'p',new Date(sale.createdAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' · '+sale.operator);
+  const table=document.createElement('table');
+  const head=document.createElement('thead'),header=document.createElement('tr');
+  for(const name of ['Produto','Qtd.','Unitário','Total'])append(header,'th',name);
+  head.append(header);table.append(head);
+  const body=document.createElement('tbody');
+  for(const line of sale.lines){
+    const row=document.createElement('tr');
+    append(row,'td',line.name+(line.sku?' · '+line.sku:''));
+    append(row,'td',qtyFormat(line.qty)+' '+line.unit);
+    append(row,'td',cash(getCents(line.price)));
+    append(row,'td',cash(line.total));
+    body.append(row);
+  }
+  table.append(body);content.append(table);
+  const summary=document.createElement('dl');summary.className='receipt-totals';
+  const add=(label,value)=>{append(summary,'dt',label);append(summary,'dd',cash(value))};
+  add('Subtotal',sale.gross??sale.total);
+  if(sale.discount)add('Desconto',sale.discount);
+  add('Total',sale.total);
+  for(const part of sale.payments||[{method:sale.method,amount:sale.total}])add(paymentLabels[part.method],part.amount);
+  if((sale.payments||[{method:sale.method}]).some(part=>part.method==='dinheiro')){
+    const cashPaid=(sale.payments||[{method:sale.method,amount:sale.total}]).find(part=>part.method==='dinheiro').amount;
+    add('Dinheiro recebido',cashPaid+sale.change);add('Troco',sale.change);
+  }
+  content.append(summary);
+  if(snapshot.fiscalPrepared)append(content,'p','Integração NFC-e pendente. Nenhuma nota foi emitida para esta venda.');
   if(!$('receipt').open)$('receipt').showModal();
 }
 $('printReceipt').onclick=()=>window.print();
