@@ -209,7 +209,15 @@ function receipt(sale){
     add('Dinheiro recebido',cashPaid+sale.change);add('Troco',sale.change);
   }
   content.append(summary);
-  if(snapshot.fiscalPrepared)append(content,'p','Integração NFC-e pendente. Nenhuma nota foi emitida para esta venda.');
+  if(snapshot.sebraeManual){
+    const actions=append(content,'div','');
+    actions.className='receipt-actions';
+    append(actions,'p','Para emitir a NFC-e, abra o portal do Sebrae e lance os itens e pagamentos desta venda. A autorização e o DANFE ficam no portal.');
+    const link=append(actions,'a','Abrir Emissor Sebrae');
+    link.href='https://emissornfe.sebrae.com.br';
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+  }else if(snapshot.fiscalPrepared)append(content,'p','Integração NFC-e pendente. Nenhuma nota foi emitida para esta venda.');
   if(!$('receipt').open)$('receipt').showModal();
 }
 $('printReceipt').onclick=()=>window.print();

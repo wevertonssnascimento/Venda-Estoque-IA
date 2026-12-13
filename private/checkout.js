@@ -75,7 +75,7 @@ export function buildCheckout(data,cart,payment,actor,date) {
 }
 const view=(row,user,date)=>{
   const data=row?.data||{products:[],tillSales:[]};
-  return {shopName:typeof data.brand?.name==='string'?data.brand.name.slice(0,80):'',fiscalPrepared:Boolean(data.fiscal?.uf),revision:row?.revision??0,date,actor:user.id,owner:!user.owner_id,operator:user.operator_name||'Proprietário',
+  return {shopName:typeof data.brand?.name==='string'?data.brand.name.slice(0,80):'',fiscalPrepared:Boolean(data.fiscal?.uf),sebraeManual:/^emissor sebrae$/i.test(String(data.fiscal?.issuer??'').trim()),revision:row?.revision??0,date,actor:user.id,owner:!user.owner_id,operator:user.operator_name||'Proprietário',
     products:data.products.map(p=>({id:p.id,name:p.name,sku:p.sku,unit:p.unit,barcode:p.barcode||'',internalBarcode:p.internalBarcode||'',price:p.price,qty:sellable(p,date)})),
     sales:(data.tillSales||[]).filter(sale=>sale.date===date&&(!user.owner_id||sale.actorId===user.id)).reverse()};
 };
