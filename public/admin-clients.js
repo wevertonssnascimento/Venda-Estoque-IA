@@ -10,6 +10,7 @@ async function run(fn) {
   catch (error) { $('msg').textContent=error.message; }
 }
 const statusNames={active:'Ativo',pending:'Convite pendente',expired:'Convite expirado',suspended:'Suspenso',password:'Aguardando troca de senha'};
+const billingNames={authorized:'Assinatura ativa',pending:'Assinatura pendente',paused:'Assinatura pausada',cancelled:'Assinatura cancelada',rejected:'Pagamento recusado'};
 const formatDate=value=>new Date(value).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
 let loading=false;
 async function load() {
@@ -39,13 +40,23 @@ function renderUser(user) {
   article.append(title);
   const fields=[user.sale_ref&&'Pedido '+user.sale_ref,user.invited_at&&'Convite criado em '+formatDate(user.invited_at),
     user.activated_at&&'Conta ativada em '+formatDate(user.activated_at),
-    user.pending&&user.invite_expires_at&&'Validade '+formatDate(user.invite_expires_at)].filter(Boolean);
+    user.pending&&user.invite_expires_at&&'Validade '+formatDate(user.invite_expires_at),
+    billingNames[user.mp_subscription_status]||'Sem assinatura',user.mp_subscription_updated_at&&'Atualizada em '+formatDate(user.mp_subscription_updated_at)].filter(Boolean);
   if (fields.length) {
     const meta=document.createElement('p');
     meta.textContent=fields.join(' · ');
     article.append(meta);
   }
   const actions=document.createElement('div');
+  actions.append(button(user.mp_subscription_status==='authorized'?'Assinatura ativa · R$ 8,99/mês':'Gerar link · R$ 8,99/mês',async()=>{
+    if (user.mp_subscription_status==='authorized') return;
+    const result=await api('subscription-link',{id:user.id});
+    const holder=document.createElement('p');
+    const link=document.createElement('a');
+    link.href=result.url; link.target='_blank'; link.rel='noopener noreferrer';
+    link.textContent='Abrir checkout Mercado Pago para '+user.email;
+    holder.append(link); article.append(holder); link.focus();
+  }));
   actions.append(button(user.active?'Suspender acesso':'Liberar acesso',async()=>{
     const label=user.active?'Suspender':'Liberar';
     if (!confirm(label+' o acesso de '+user.email+'?')) return;
