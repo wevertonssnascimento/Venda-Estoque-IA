@@ -27,10 +27,23 @@ export default async function(req,res) {
   const connection=process.env.VENDA_ESTOQUE_DATABASE_URL||process.env.DATABASE_URL;
   const id=dataId(req);
   if (!secret || !token || !connection || !validSignature(req,id,secret)) return fail(res,401);
+  const topic=req.body?.type ?? req.query?.type;
+  if (topic && topic!=='subscription_preapproval' && topic!=='subscription_authorized_payment') {
+    return res.status(200).json({ok:true});
+  }
+  const headers={Authorization:'Bearer '+token};
   try {
-    const response=await fetch('https://api.mercadopago.com/preapproval/'+encodeURIComponent(id),{
-      headers:{Authorization:'Bearer '+token}
-    });
+    let subscriptionId=id;
+    if (topic==='subscription_authorized_payment') {
+      const chargeResponse=await fetch('https://api.mercadopago.com/authorized_payments/'+encodeURIComponent(id),{headers});
+      if (!chargeResponse.ok) return fail(res,502);
+      const charge=await chargeResponse.json();
+      if (typeof charge.preapproval_id!=='string' || !/^[A-Za-z0-9_-]{1,100}$/.test(charge.preapproval_id)) {
+        return fail(res,400);
+      }
+      subscriptionId=charge.preapproval_id;
+    }
+    const response=await fetch('https://api.mercadopago.com/preapproval/'+encodeURIComponent(subscriptionId),{headers});
     if (!response.ok) return fail(res,502);
     const subscription=await response.json();
     if (typeof subscription.external_reference!=='string' || typeof subscription.status!=='string') return fail(res,400);
