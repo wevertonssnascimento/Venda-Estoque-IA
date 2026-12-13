@@ -1,5 +1,14 @@
 (() => {
   const topics=[
+    {label:'Leitor óptico no Caixa',terms:['leitor optico','leitor usb','leitor bluetooth','leitor','optico','usb','bluetooth','teclado','enter','dispositivo optico','scanner de mesa'],
+      answer:'O Caixa aceita leitores USB ou Bluetooth configurados como teclado. Clique no campo Código de barras, SKU ou nome e escaneie a etiqueta. Se o leitor enviar Enter, o item cadastrado entra no carrinho se houver estoque. Se apenas preencher o campo, pressione Enter ou clique em Localizar. Se nada aparecer, teste o leitor no Bloco de Notas e confira o modo teclado.',
+      url:'/caixa.html#itemSearch',link:'Abrir busca do Caixa'},
+    {label:'Câmera do Caixa',terms:['ler codigo de barras','camera do caixa','camera','falha na leitura','permissao da camera','camera do celular'],
+      answer:'Em Caixa, toque em Ler código de barras perto de Localizar. Permita o acesso à câmera e aponte para a etiqueta. Se o código não for encontrado, confira o cadastro do produto. Se a câmera estiver indisponível, confira a permissão do navegador ou digite o código.',
+      url:'/caixa.html#itemSearch',link:'Abrir busca do Caixa'},
+    {label:'Pagamento na maquininha',terms:['maquininha','maquina de cartao','maquina','terminal de cartao','mercado pago point','tef','cobrar automaticamente','integrar pagamento'],
+      answer:'Confira o total no Caixa, digite o valor na maquininha e aguarde a aprovação. Registre Crédito ou Débito no Caixa e finalize a venda. O envio automático do valor e o retorno da aprovação dependem de uma integração com a marca e o modelo do terminal, ainda pendente no app.',
+      url:'/caixa.html#payment',link:'Abrir pagamento no Caixa'},
     {label:'Acesso e senha',terms:['login','entrar','acesso','senha','primeiro','temporaria','esqueci','bloqueado'],
       answer:'Entre com o e-mail da sua conta. Se recebeu uma senha temporária, use-a no primeiro acesso e defina outra senha antes de continuar. Se esqueceu a senha ou a conta está suspensa, fale com quem criou seu acesso.',url:'/',link:'Abrir entrada'},
     {label:'Operadores de caixa',terms:['operador','operadores','usuario caixa','funcionario','vagas','limite','suspender operador'],
@@ -11,7 +20,7 @@
     {label:'Cadastrar produtos',terms:['produto','cadastrar','cadastro','sku','categoria','peso','unidade'],
       answer:'Em Produtos e estoque, informe nome, categoria, unidade, custo, preço e saldo inicial. Se tiver um código de barras ou local no estoque, informe também. Revise e confirme para gerar o SKU.',tab:'products',link:'Abrir produtos'},
     {label:'Escanear QR ou código de barras',terms:['qr','etiqueta','scanner','escanear','barras','camera','leitor'],
-      answer:'Em Produtos e estoque, use QR ou Código de barras ao lado do item para imprimir a etiqueta. Se estiver sem código de barras, gere um código interno. Em Vendas e compras, toque em Ler QR ou código de barras e aponte a câmera. Se o código for novo, abra o cadastro com o número preenchido. No Caixa, um leitor USB digita o código de barras e seleciona o produto cadastrado.',tab:'products',link:'Abrir inventário'},
+      answer:'Em Produtos e estoque, use QR ou Código de barras ao lado do item para imprimir a etiqueta. Se estiver sem código de barras, gere um código interno. Em Vendas e compras, toque em Ler QR ou código de barras e aponte a câmera. Se o código for novo, abra o cadastro com o número preenchido.',tab:'products',link:'Abrir inventário'},
     {label:'Entrada e nota fiscal',terms:['nota','fiscal','xml','foto','fornecedor','compra','entrada','receber'],
       answer:'Em Vendas e compras, registre Compra / reposição com quantidade e fornecedor. Em Produtos e estoque, abra Entrada por nota fiscal para enviar o XML ou uma foto. Confira itens, valores e lotes antes de aprovar.',tab:'moves',link:'Abrir movimentações'},
     {label:'Lotes e validade',terms:['lote','lotes','validade','vencido','vencimento','avencer','perda'],
@@ -83,5 +92,5 @@
     }
   };
   message('Olá! Posso ajudar com vendas, produtos, estoque, acessos e instalação.');
-  showTopics([topics[2],topics[3],topics[6],topics[0]]);
+  showTopics([topics[0],topics[1],topics[2],topics[5]]);
 })();
