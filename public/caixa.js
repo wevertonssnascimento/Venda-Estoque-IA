@@ -79,7 +79,7 @@ $('discardParked').onclick=()=>{
   catch{report('Não foi possível descartar o carrinho.')}
 };
 document.addEventListener('keydown',event=>{
-  if(!snapshot||saving||$('receipt').open||event.altKey||event.ctrlKey||event.metaKey)return;
+  if(!snapshot||saving||$('receipt').open||$('cashierScanner').open||event.altKey||event.ctrlKey||event.metaKey)return;
   if(event.key==='F2'){event.preventDefault();$('itemSearch').elements.query.focus()}
   if(event.key==='F4'){event.preventDefault();payment.elements.method.focus()}
   if(event.key==='F8'&&!$('completeSale').disabled){event.preventDefault();payment.requestSubmit()}
@@ -160,11 +160,75 @@ itemSearch.onsubmit=event=>{
   if(!snapshot||saving)return;
   const value=itemInput.value.trim();
   if(!value)return;
-  const exact=snapshot.products.find(p=>p.barcode===value||p.internalBarcode===value||p.sku.toLowerCase()===value.toLowerCase());
+  const exact=barcodeProduct(snapshot.products,value)||snapshot.products.find(p=>p.sku.toLowerCase()===value.toLowerCase());
   if(exact){clearItemResults();return addProduct(exact)}
   if(highlighted>=0&&suggestions[highlighted])return addProduct(suggestions[highlighted]);
   showItemResults();
   if(suggestions.length===1)return addProduct(suggestions[0]);
+};
+const scanner=$('cashierScanner'),camera=$('cashierCamera'),scanStatus=$('cashierScanStatus');
+let scanRun=0,scanTimer;
+function stopCashierCamera(){
+  scanRun++;
+  clearTimeout(scanTimer);
+  camera.srcObject?.getTracks().forEach(track=>track.stop());
+  camera.srcObject=null;
+  camera.hidden=true;
+}
+scanner.addEventListener('close',stopCashierCamera);
+window.addEventListener('pagehide',stopCashierCamera);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&scanner.open){stopCashierCamera();scanner.close()}
+});
+$('openCashierScanner').onclick=async()=>{
+  if(!snapshot||saving||scanner.open)return;
+  const run=++scanRun;
+  scanner.showModal();
+  scanStatus.textContent='Abrindo a câmera…';
+  try{
+    const zxing=window.ZXing;
+    if(!zxing||!navigator.mediaDevices?.getUserMedia)throw Error('Scanner indisponível');
+    const reader=new zxing.MultiFormatReader();
+    const formats=['EAN_13','EAN_8','UPC_A','UPC_E','ITF','CODE_128'].map(name=>zxing.BarcodeFormat[name]);
+    reader.setHints(new Map([[zxing.DecodeHintType.POSSIBLE_FORMATS,formats]]));
+    const canvas=document.createElement('canvas'),context=canvas.getContext('2d',{willReadFrequently:true});
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    if(run!==scanRun||!scanner.open){stream.getTracks().forEach(track=>track.stop());return}
+    camera.srcObject=stream;
+    camera.hidden=false;
+    await camera.play();
+    if(run!==scanRun||!scanner.open)return;
+    scanStatus.textContent='Aponte para o código de barras do produto.';
+    function scan(){
+      if(run!==scanRun||!scanner.open)return;
+      try{
+        if(camera.readyState>=2&&camera.videoWidth&&camera.videoHeight){
+          const scale=Math.min(1,900/Math.max(camera.videoWidth,camera.videoHeight));
+          canvas.width=Math.max(1,Math.round(camera.videoWidth*scale));
+          canvas.height=Math.max(1,Math.round(camera.videoHeight*scale));
+          context.drawImage(camera,0,0,canvas.width,canvas.height);
+          const code=readRetailBarcode(context.getImageData(0,0,canvas.width,canvas.height),zxing,reader);
+          if(code){
+            stopCashierCamera();
+            const product=barcodeProduct(snapshot.products,code);
+            if(!product){scanStatus.textContent='Código '+code+' não encontrado no catálogo do caixa.';return}
+            scanner.close();
+            addProduct(product);
+            return;
+          }
+        }
+        scanTimer=setTimeout(scan,180);
+      }catch{
+        stopCashierCamera();
+        scanStatus.textContent='Falha na leitura. Feche a câmera e tente novamente ou digite o código.';
+      }
+    }
+    scan();
+  }catch{
+    if(run!==scanRun||!scanner.open)return;
+    stopCashierCamera();
+    scanStatus.textContent='Câmera indisponível. Confira a permissão do navegador ou digite o código no campo de busca.';
+  }
 };
 function drawSales(){
   const sales=snapshot.sales;
