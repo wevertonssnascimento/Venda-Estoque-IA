@@ -1,3 +1,18 @@
+function applySupplierBarcode(products,product,value) {
+  const code=String(value??'').trim();
+  if(!code)return;
+  if(!/^[0-9]{4,32}$/.test(code))throw Error('Confira o código de barras de '+product.name+'.');
+  if(barcodeProduct(products.filter(item=>item.id!==product.id),code)){
+    throw Error('O código de barras '+code+' já pertence a outro produto. Confira o vínculo da nota.');
+  }
+  if(!product.barcode||product.barcode===product.internalBarcode){
+    product.barcode=code;
+    return;
+  }
+  if(!barcodeProduct([{barcode:product.barcode}],code)){
+    throw Error('O código na nota difere do código cadastrado para '+product.name+'. Confira o vínculo ou edite o cadastro.');
+  }
+}
 function encodeInvoiceFile(file) {
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
@@ -123,9 +138,11 @@ function bindInvoices({getState,save}) {
       select.required=true;
       select.add(new Option('Selecione um produto ou crie um novo',''));
       select.add(new Option('Criar produto','new'));
-      const suggested=findSimilar(item.barcode||item.name||'',products);
+      const barcodeMatch=barcodeProduct(products,item.barcode);
+      const suggested=barcodeMatch?[barcodeMatch,...findSimilar(item.name||'',products).filter(product=>product.id!==barcodeMatch.id)]:findSimilar(item.name||'',products);
       const order=[...suggested,...products.filter(p=>!suggested.includes(p))];
       for (const p of order) select.add(new Option((suggested.includes(p)?'Sugestão · ':'')+p.name+' · '+p.sku+' · '+p.unit,p.id));
+      if(barcodeMatch)select.value=barcodeMatch.id;
       match.append(select);
       const unit=document.createElement('label');
       unit.textContent='Unidade da entrada';
@@ -177,13 +194,14 @@ function bindInvoices({getState,save}) {
           let product=next.products.find(p=>p.id===value('product'));
           if (!product && value('product')==='new') {
             product={id:crypto.randomUUID(),name,unit,qty:0,min:0,cost:price,price,category:'',aliases:'',
-              barcode:value('barcode').trim(),trackLots:Boolean(value('lotCode').trim()),lots:[]};
+              barcode:'',trackLots:Boolean(value('lotCode').trim()),lots:[]};
             next.products.push(product);
           }
           if (!product) throw Error('Selecione o produto para '+name+'.');
           const converted=convertQuantity(quantity,unit,product.unit);
           const qty=roundedQty(converted);
           if (converted===null || qty<=0) throw Error('Confira a unidade de '+name+'.');
+          applySupplierBarcode(next.products,product,value('barcode'));
           applyMovement(next,product,{id:product.id,type:'purchase',qty,price:price*quantity/qty,fee:0,date,supplier,invoiceKey:key,lotCode:value('lotCode'),lotExpiry:value('lotExpiry')});
         }
         next.invoices.push({key,supplier,date,source,archived:true,items:rows.children.length});

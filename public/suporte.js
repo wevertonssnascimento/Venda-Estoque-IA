@@ -11,7 +11,7 @@
     {label:'Cadastrar produtos',terms:['produto','cadastrar','cadastro','sku','categoria','peso','unidade'],
       answer:'Em Produtos e estoque, informe nome, categoria, unidade, custo, preço e saldo inicial. Se tiver um código de barras ou local no estoque, informe também. Revise e confirme para gerar o SKU.',tab:'products',link:'Abrir produtos'},
     {label:'Escanear QR ou código de barras',terms:['qr','etiqueta','scanner','escanear','barras','camera','leitor'],
-      answer:'Em Produtos e estoque, use QR ao lado do item para imprimir a etiqueta. Em Vendas e compras, toque em Ler QR ou código de barras e aponte a câmera. Se o código for novo, abra o cadastro com o número preenchido. No Caixa, um leitor USB digita o código de barras e seleciona o produto cadastrado.',tab:'products',link:'Abrir inventário'},
+      answer:'Em Produtos e estoque, use QR ou Código de barras ao lado do item para imprimir a etiqueta. Se estiver sem código de barras, gere um código interno. Em Vendas e compras, toque em Ler QR ou código de barras e aponte a câmera. Se o código for novo, abra o cadastro com o número preenchido. No Caixa, um leitor USB digita o código de barras e seleciona o produto cadastrado.',tab:'products',link:'Abrir inventário'},
     {label:'Entrada e nota fiscal',terms:['nota','fiscal','xml','foto','fornecedor','compra','entrada','receber'],
       answer:'Em Vendas e compras, registre Compra / reposição com quantidade e fornecedor. Em Entrada por nota fiscal, envie o XML ou uma foto. Confira itens, valores e lotes antes de aprovar.',tab:'moves',link:'Abrir movimentações'},
     {label:'Lotes e validade',terms:['lote','lotes','validade','vencido','vencimento','avencer','perda'],

@@ -1,6 +1,15 @@
+function newInternalBarcode(products){
+  const used=new Set(products.flatMap(product=>[product.barcode,product.internalBarcode]).filter(Boolean));
+  for(let attempt=0;attempt<10;attempt++){
+    const digits=[...crypto.getRandomValues(new Uint32Array(2))].map(value=>String(value%10000000).padStart(7,'0')).join('');
+    const value='29'+digits;
+    if(!used.has(value))return value;
+  }
+  throw Error('Não foi possível gerar um código exclusivo. Tente novamente.');
+}
 function barcodeProduct(products,value) {
   const code=String(value??'').trim();
-  const exact=products.find(product=>product.barcode&&product.barcode===code);
+  const exact=products.find(product=>code&&(product.barcode===code||product.internalBarcode===code));
   if(exact)return exact;
   if(!/^[0-9]{8}$|^[0-9]{12,14}$/.test(code))return null;
   const candidates=products.filter(product=>/^[0-9]{8}$|^[0-9]{12,14}$/.test(product.barcode||'')&&product.barcode.padStart(14,'0')===code.padStart(14,'0'));
@@ -25,7 +34,7 @@ function readRetailBarcode(frame,zxing,reader) {
 }
 const qrPayload=id=>'venda-estoque:1:'+id;
 const qrProduct=text=>/^venda-estoque:1:([\w-]{1,96})$/.exec(text)?.[1] ?? null;
-function bindProductQr({selectProduct,getProduct,getBarcodeProduct,onUnknownBarcode}) {
+function bindProductQr({selectProduct,getProduct,getBarcodeProduct,onUnknownBarcode,createBarcode}) {
   const scanner=document.getElementById('qrScanner');
   const camera=document.getElementById('qrVideo');
   const status=document.getElementById('qrStatus');
@@ -148,32 +157,70 @@ function bindProductQr({selectProduct,getProduct,getBarcodeProduct,onUnknownBarc
   document.getElementById('printQr').onclick=()=>window.print();
   document.getElementById('downloadQr').onclick=()=>{
     const link=document.createElement('a');
-    link.download='produto-'+(label.dataset.sku||'etiqueta').replace(/[^a-z0-9_-]/gi,'-')+'.png';
+    link.download=(label.dataset.type==='barras'?'barras-':'qr-')+(label.dataset.sku||'etiqueta').replace(/[^a-z0-9_-]/gi,'-')+'.png';
     link.href=document.getElementById('qrCanvas').toDataURL('image/png');
     link.click();
   };
-  return {closeScanner,showLabel:async product=>{
+  const labelCanvas=document.getElementById('qrCanvas');
+  const labelStatus=document.getElementById('labelStatus');
+  const barcodeGenerate=document.getElementById('createBarcodeLabel');
+  const labelButtons=[document.getElementById('printQr'),document.getElementById('downloadQr')];
+  function prepareLabel(product,type){
+    document.getElementById('qrProductName').textContent=product.name;
+    document.getElementById('qrProductSku').textContent=product.sku;
+    label.dataset.sku=product.sku;
+    label.dataset.type=type;
+    labelStatus.textContent='';
+    barcodeGenerate.hidden=true;
+    toggleLabelImage(false);
+    if(!label.open)label.showModal();
+  }
+  function toggleLabelImage(visible){
+    labelCanvas.hidden=!visible;
+    for(const button of labelButtons)button.hidden=!visible;
+  }
+  async function showBarcodeLabel(product){
+    prepareLabel(product,'barras');
+    if(!product.barcode){
+      labelStatus.textContent='Este produto ainda não tem código de barras cadastrado.';
+      barcodeGenerate.hidden=false;
+      barcodeGenerate.onclick=async()=>{
+        barcodeGenerate.disabled=true;
+        try{
+          const saved=await createBarcode(product.id);
+          if(label.open&&label.dataset.type==='barras'&&label.dataset.sku===saved.sku)await showBarcodeLabel(saved);
+        }catch(error){labelStatus.textContent=error.message}
+        finally{barcodeGenerate.disabled=false}
+      };
+      return;
+    }
+    try{
+      await loadScript('/qr/JsBarcode.code128.min.js');
+      if(!label.open||label.dataset.type!=='barras'||label.dataset.sku!==product.sku)return;
+      window.JsBarcode(labelCanvas,product.barcode,{format:'CODE128',width:3,height:80,margin:28,fontSize:18});
+      toggleLabelImage(true);
+    }catch(error){labelStatus.textContent=error.message}
+  }
+  return {closeScanner,showBarcodeLabel,showLabel:async product=>{
+    prepareLabel(product,'qr');
     try {
       await loadScript('/qr/qrcode.js');
+      if(!label.open||label.dataset.type!=='qr'||label.dataset.sku!==product.sku)return;
       const code=window.qrcode(0,'M');
       code.addData(qrPayload(product.id));
       code.make();
-      const canvas=document.getElementById('qrCanvas');
       const size=code.getModuleCount(),scale=9,margin=4;
-      canvas.width=canvas.height=(size+margin*2)*scale;
-      const draw=canvas.getContext('2d');
+      labelCanvas.width=labelCanvas.height=(size+margin*2)*scale;
+      const draw=labelCanvas.getContext('2d');
       draw.fillStyle='white';
-      draw.fillRect(0,0,canvas.width,canvas.height);
+      draw.fillRect(0,0,labelCanvas.width,labelCanvas.height);
       draw.fillStyle='black';
       for(let row=0;row<size;row++){
         for(let column=0;column<size;column++){
           if(code.isDark(row,column))draw.fillRect((column+margin)*scale,(row+margin)*scale,scale,scale);
         }
       }
-      document.getElementById('qrProductName').textContent=product.name;
-      document.getElementById('qrProductSku').textContent=product.sku;
-      label.dataset.sku=product.sku;
-      if(!label.open) label.showModal();
-    } catch(error) {document.getElementById('syncStatus').textContent=error.message}
+      toggleLabelImage(true);
+    }catch(error){labelStatus.textContent=error.message}
   }};
 }

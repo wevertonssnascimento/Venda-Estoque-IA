@@ -13,8 +13,7 @@
 <div class="register">
 <section>
   <h2>Adicionar produtos</h2>
-  <form id="itemSearch"><label>Código de barras, SKU ou nome <input name="query" placeholder="Leia o código ou digite para buscar" autocomplete="off" required></label><button>Localizar</button></form>
-  <div id="itemResults"></div>
+  <form id="itemSearch"><label>Código de barras, SKU ou nome <input name="query" placeholder="Leia o código ou digite para buscar" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="itemResults" required></label><button>Localizar</button><div id="itemResults" role="listbox" aria-label="Produtos disponíveis" hidden></div><p id="itemFeedback" role="status"></p></form>
   <h2>Carrinho</h2>
   <div class="table-wrap"><table><thead><tr><th>Produto</th><th>Quantidade</th><th>Subtotal</th><th></th></tr></thead><tbody id="cartRows"></tbody></table></div>
   <p id="cartEmpty">Adicione um produto para iniciar.</p><div class="receipt-actions"><button id="parkCart" type="button" class="secondary" disabled>Colocar em espera</button> <button id="resumeCart" type="button" class="secondary" disabled>Retomar carrinho</button> <button id="discardParked" type="button" class="secondary" disabled>Descartar espera</button></div>
@@ -38,7 +37,7 @@
 </div>
 </main>
 <dialog id="receipt"><h2>Comprovante de venda</h2><p>Registro não fiscal</p><div id="receiptContent"></div><div class="receipt-actions"><button id="printReceipt" type="button">Imprimir</button> <button id="closeReceipt" class="secondary" type="button">Fechar</button></div></dialog>
-<script src="/caixa.js"></script>
+<script src="/caixa-busca.js"></script><script src="/caixa.js"></script>
 <script src="/suporte.js"></script>
 </body>
 </html>

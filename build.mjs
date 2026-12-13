@@ -21,3 +21,6 @@ await cp(require.resolve('jsqr'),join(qr,'jsQR.js'));
 
 const zxingPath=join(dirname(require.resolve('@zxing/library/package.json')),'umd','index.min.js');
 await cp(zxingPath,join(qr,'zxing.min.js'));
+
+const jsBarcodePath=join(dirname(require.resolve('jsbarcode/package.json')),'dist','barcodes','JsBarcode.code128.min.js');
+await cp(jsBarcodePath,join(qr,'JsBarcode.code128.min.js'));

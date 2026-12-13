@@ -23,10 +23,14 @@ export function validateCommerce(commerce) {
 export function normalizeCommerceProduct(product,barcodes) {
   const barcode=product.barcode??'';
   const location=product.location??'';
+  const internalBarcode=product.internalBarcode??'';
   if (!clean(location,100) || (barcode!==''&&!digits(barcode)) ||
+      (internalBarcode!==''&&(typeof internalBarcode!=='string'||!/^29[0-9]{14}$/.test(internalBarcode))) ||
       (product.trackLots!=null&&typeof product.trackLots!=='boolean')) throw Error('Código de barras ou local inválido.');
-  if (barcode&&barcodes.has(barcode)) throw Error('Este código de barras já pertence a outro produto.');
-  if (barcode) barcodes.add(barcode);
+  for(const code of new Set([barcode,internalBarcode].filter(Boolean))){
+    if(barcodes.has(code))throw Error('Este código de barras já pertence a outro produto.');
+    barcodes.add(code);
+  }
   if (product.lots!=null && (!Array.isArray(product.lots)||product.lots.length>2000)) throw Error('Lotes inválidos.');
   const lots=(product.lots??[]).map(validateLot);
   const keys=new Set(lots.map(lot=>lot.code.toLowerCase()+'\u0000'+lot.expiry));
@@ -34,7 +38,7 @@ export function normalizeCommerceProduct(product,barcodes) {
   if (product.trackLots ? round(lots.reduce((total,lot)=>total+lot.qty,0))!==product.qty : lots.length>0) {
     throw Error('O saldo e a soma dos lotes precisam coincidir.');
   }
-  return {...product,barcode,location:location.trim(),trackLots:product.trackLots===true,lots};
+  return {...product,barcode,internalBarcode,location:location.trim(),trackLots:product.trackLots===true,lots};
 }
 export function validateMovementLots(movement) {
   if (movement.lotAllocations==null) return;

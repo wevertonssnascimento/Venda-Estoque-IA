@@ -76,7 +76,7 @@ export function buildCheckout(data,cart,payment,actor,date) {
 const view=(row,user,date)=>{
   const data=row?.data||{products:[],tillSales:[]};
   return {revision:row?.revision??0,date,actor:user.id,owner:!user.owner_id,operator:user.operator_name||'Proprietário',
-    products:data.products.map(p=>({id:p.id,name:p.name,sku:p.sku,unit:p.unit,barcode:p.barcode||'',price:p.price,qty:sellable(p,date)})),
+    products:data.products.map(p=>({id:p.id,name:p.name,sku:p.sku,unit:p.unit,barcode:p.barcode||'',internalBarcode:p.internalBarcode||'',price:p.price,qty:sellable(p,date)})),
     sales:(data.tillSales||[]).filter(sale=>sale.date===date&&(!user.owner_id||sale.actorId===user.id)).reverse()};
 };
 export async function checkout(sql,req,res,user,session,body){

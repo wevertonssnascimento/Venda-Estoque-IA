@@ -79,7 +79,7 @@ function findSimilar(query,products) {
   return products.map(product=>{
     const terms=tokens([product.name,product.sku,product.aliases,product.category].join(' '));
     const score=search.reduce((sum,word)=>sum+Math.max(0,...terms.map(term=>term===word?3:word.length>=4&&term.length>=4&&distance(word,term)<=1?1:0)),0);
-    return {product,score:score+(exact===norm(product.barcode)&&exact?200:exact===norm(product.sku)||exact===norm(product.name)?100:0)};
+    return {product,score:score+(exact&&(exact===norm(product.barcode)||exact===norm(product.internalBarcode))?200:exact===norm(product.sku)||exact===norm(product.name)?100:0)};
   }).filter(item=>item.score>0).sort((a,b)=>b.score-a.score).map(item=>item.product);
 }
 function applyMovement(next,product,movement) {

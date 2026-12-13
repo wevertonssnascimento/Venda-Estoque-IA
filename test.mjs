@@ -204,6 +204,50 @@ test('stock scanner decodes an EAN-13 image and matches UPC and EAN aliases',asy
   assert.equal(run('barcodeProduct([{id:"a",barcode:"0123456789012"},{id:"b",barcode:"123456789012"}],"00123456789012")'),null);
 });
 
+test('cashier suggestions match name prefixes, accents and code while excluding unavailable products',()=>{
+  vm.runInContext(readFileSync('public/caixa-busca.js','utf8'),browser);
+  const products=[{id:'a',name:'Pão integral',qty:0,sku:'PRD-1',barcode:''},
+    {id:'b',name:'Fita Crepe 15 MM',qty:45,sku:'PRD-2',barcode:'78901'},
+    {id:'c',name:'Carne Contra Filé',qty:150,sku:'PRD-3',barcode:'',internalBarcode:'2900000000000001'}];
+  const search=query=>run('findCashierProducts('+JSON.stringify(products)+','+JSON.stringify(query)+').map(p=>p.id)');
+  assert.deepEqual(search('fi'),['b','c']);
+  assert.deepEqual(search('contra fi'),['c']);
+  assert.deepEqual(search('FILE'),['c']);
+  assert.deepEqual(search('789'),['b']);
+  assert.deepEqual(search('2900'),['c']);
+  assert.deepEqual(search('pao'),[]);
+  assert.deepEqual(search(''),[]);
+});
+test('supplier barcode takes precedence while a printed internal label remains readable',()=>{
+  const old='2900000000000001',original='7891234567895';
+  browser.barcodeTestProduct={id:'a',name:'Fita',barcode:old,internalBarcode:old};
+  run('applySupplierBarcode([barcodeTestProduct],barcodeTestProduct,"'+original+'") || null');
+  assert.equal(browser.barcodeTestProduct.barcode,original);
+  assert.equal(run('barcodeProduct([barcodeTestProduct],"'+old+'").id'),'a');
+  assert.throws(()=>run('applySupplierBarcode([barcodeTestProduct],barcodeTestProduct,"123456") || null'),/difere/);
+  const a=product('a',browser.barcodeTestProduct);
+  assert.throws(()=>prepareStock(snapshot([a,product('b',{barcode:old})]),empty,false),/já pertence/);
+});
+test('internal labels use scannable Code 128',async()=>{
+  browser.crypto=globalThis.crypto;
+  const code=run('newInternalBarcode([])');
+  assert.match(code,/^29[0-9]{14}$/);
+  const JsBarcode=(await import('jsbarcode')).default;
+  const target={};
+  JsBarcode(target,code,{format:'CODE128',displayValue:false});
+  const bits='000000000000'+target.encodings.map(x=>x.data).join('')+'000000000000';
+  const scale=3,width=bits.length*scale,height=80;
+  const frame={width,height,data:new Uint8ClampedArray(width*height*4).fill(255)};
+  for(let x=0;x<width;x++)if(bits[Math.floor(x/scale)]==='1')for(let y=10;y<height-10;y++){
+    const pixel=(y*width+x)*4;frame.data.fill(0,pixel,pixel+3);
+  }
+  const api=await import('@zxing/library');
+  const reader=new api.MultiFormatReader();
+  reader.setHints(new Map([[api.DecodeHintType.POSSIBLE_FORMATS,[api.BarcodeFormat.CODE_128]]]));
+  Object.assign(browser,{barcodeFrame:frame,barcodeApi:api,barcodeReader:reader,Uint8ClampedArray});
+  assert.equal(run('readRetailBarcode(barcodeFrame,barcodeApi,barcodeReader)'),code);
+});
+
 test('removing a product preserves historical movements and reserves its SKU',()=>{
   const first=prepareStock(snapshot([product('a')],[movement]),empty,false);
   const removed=prepareStock(snapshot([],first.state.moves),first,false);
