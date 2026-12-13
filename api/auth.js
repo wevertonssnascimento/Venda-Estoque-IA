@@ -94,7 +94,7 @@ export default async function(req,res) {
       const html=await readFile(new URL('../private/app.html',import.meta.url),'utf8');
       const adminTab=user.email===adminEmail?'<button type="button" class="secondary" id="subscribersTab">Painel de assinantes</button>':'';
       return res.setHeader('Content-Type','text/html; charset=utf-8')
-        .send(html.replace('<head>','<head><script>window.accountId='+JSON.stringify(user.id)+';window.isAppAdmin='+JSON.stringify(user.email===adminEmail)+'</script>').replace('<!-- subscribers-tab -->',adminTab).replace('<script>\n\'use strict\';','<script src="/offline.js?v=1"></script><script>\n\'use strict\';').replace('</body>','<script src="/reports.js?v=2"></script><script src="/subscription.js"></script></body>'));
+        .send(html.replace('<head>','<head><script>window.accountId='+JSON.stringify(user.id)+';window.isAppAdmin='+JSON.stringify(user.email===adminEmail)+'</script>').replace('<!-- subscribers-tab -->',adminTab).replace('<script>\n\'use strict\';','<script src="/offline.js?v=1"></script><script>\n\'use strict\';').replace('</body>','<script src="/reports.js?v=2"></script><script src="/subscription.js?v=3"></script></body>'));
     }
     if (action==='subscription-link' && req.method==='POST') {
       const user=await getUser();
