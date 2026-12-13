@@ -5,11 +5,15 @@
     {
       "source": "/app",
       "destination": "/api/auth?action=app"
+    },
+    {
+      "source": "/assinantes",
+      "destination": "/api/auth?action=subscribers"
     }
   ],
   "functions": {
     "api/auth.js": {
-      "includeFiles": "private/app.html"
+      "includeFiles": "{private/app.html,public/admin.html}"
     }
   },
   "buildCommand": "npm run build"

@@ -75,14 +75,20 @@ export default async function(req,res) {
         /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(row.logo) ? row.logo : '';
       return res.json({name:typeof row.name==='string'?row.name.slice(0,80):'',logo});
     }
-    if (action==='app' && req.method==='GET') {
+    if ((action==='app' || action==='subscribers') && req.method==='GET') {
       const user=await getUser();
       if (!user) return res.redirect(302,'/');
       if (user.must_change_password) return res.redirect(302,'/senha.html?primeiro=1');
       if (user.owner_id) return res.redirect(302,'/caixa.html');
+      if (action==='subscribers') {
+        if (user.email!==adminEmail) return fail(res,403,'Acesso exclusivo do administrador.');
+        const panel=await readFile(new URL('../public/admin.html',import.meta.url),'utf8');
+        return res.setHeader('Content-Type','text/html; charset=utf-8').send(panel);
+      }
       const html=await readFile(new URL('../private/app.html',import.meta.url),'utf8');
+      const adminTab=user.email===adminEmail?'<button type="button" class="secondary" id="subscribersTab">Painel de assinantes</button>':'';
       return res.setHeader('Content-Type','text/html; charset=utf-8')
-        .send(html.replace('<head>','<head><script>window.accountId='+JSON.stringify(user.id)+'</script>'));
+        .send(html.replace('<head>','<head><script>window.accountId='+JSON.stringify(user.id)+'</script>').replace('<!-- subscribers-tab -->',adminTab));
     }
     if (action==='checkout') {
       const user=await getUser();
