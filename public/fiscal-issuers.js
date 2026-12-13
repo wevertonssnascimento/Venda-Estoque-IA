@@ -20,6 +20,14 @@ const santaCatarina = Object.freeze({
   source: 'https://www.sef.sc.gov.br/saiba-mais/nfc-e-nota-fiscal-de-consumidor-eletronica'
 });
 
+const minasNff = Object.freeze({
+  name: 'Nota Fiscal Fácil',
+  url: 'https://portalsped.fazenda.mg.gov.br/spedmg/nfce/nff/index.html',
+  linkLabel: 'Acessar orientações e app NFF',
+  guidance: 'Para MEI ou comércio varejista do Simples Nacional em MG, nas operações habilitadas. Abra o aplicativo oficial no celular e entre com Gov.br prata ou ouro.',
+  source: 'https://www.fazenda.mg.gov.br/noticias/2026/2026.05.13_NFF/'
+});
+
 export function suggestedFiscalIssuer(uf) {
   if (!fiscalUfs.includes(uf)) return null;
   if (uf === 'PR') return parana;
@@ -27,7 +35,13 @@ export function suggestedFiscalIssuer(uf) {
   return sebrae;
 }
 
+export function fiscalIssuerOptions(uf) {
+  const issuer = suggestedFiscalIssuer(uf);
+  if (uf === 'MG') return [issuer, minasNff];
+  return issuer ? [issuer] : [];
+}
+
 export function configuredFiscalIssuer(fiscal) {
-  const option = suggestedFiscalIssuer(fiscal?.uf);
-  return option && option.name.toLowerCase() === fiscal?.issuer?.trim().toLowerCase() ? option : null;
+  const name = fiscal?.issuer?.trim().toLowerCase();
+  return fiscalIssuerOptions(fiscal?.uf).find(option => option.name.toLowerCase() === name) ?? null;
 }

@@ -278,7 +278,7 @@ function receipt(sale){
     const actions=append(content,'div','');
     actions.className='receipt-actions';
     append(actions,'p','Lance os itens e pagamentos no emissor externo. '+issuer.guidance);
-    const link=append(actions,'a','Abrir '+issuer.name);
+    const link=append(actions,'a',issuer.linkLabel||'Abrir '+issuer.name);
     link.href=issuer.url;
     link.target='_blank';
     link.rel='noopener noreferrer';
