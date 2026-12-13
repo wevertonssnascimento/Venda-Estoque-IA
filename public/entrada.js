@@ -15,7 +15,12 @@ async function loadEntryBrand() {
       document.getElementById('entryName').textContent=name;
       document.getElementById('entryBrandName').textContent='Venda Estoque IA';
     }
-    if (logo) document.getElementById('entryLogo').src=logo;
+    if (logo) {
+      const image=document.getElementById('entryLogo');
+      image.src=logo;
+      image.alt='Logo da empresa';
+      image.classList.add('company-logo');
+    }
     generic.hidden=!name&&!logo;
   } catch {}
 }
