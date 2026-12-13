@@ -24,6 +24,12 @@ const fail=(res,status,error)=>res.status(status).json({error});
 const age=604800;
 const cookie=(res,value,seconds)=>res.setHeader('Set-Cookie',
   'estoque_session='+value+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+seconds);
+async function sendResetEmail(email,link) {
+  const key=process.env.RESEND_API_KEY, from=process.env.RESEND_FROM_EMAIL;
+  if(!key || !from) throw Error('Recuperação por e-mail não está configurada no ambiente.');
+  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({from,to:[email],subject:'Recuperação de senha | Venda Estoque IA',html:`<div style="font-family:Arial,sans-serif;line-height:1.5"><h2>Recuperação de senha</h2><p>Recebemos uma solicitação para redefinir sua senha do Venda Estoque IA.</p><p><a href="${link}" style="background:#245bd5;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">Criar nova senha</a></p><p>Este link expira em 30 minutos e só pode ser usado uma vez. Se você não solicitou a alteração, ignore esta mensagem.</p></div>`})});
+  if(!response.ok) throw Error('Não foi possível enviar o e-mail de recuperação.');
+}
 async function limit(sql,id,max) {
   const [result]=await sql`
     INSERT INTO estoque_limits VALUES(${digest(id)},1,now()+interval '15 minutes')
@@ -106,6 +112,25 @@ export default async function(req,res) {
     if (action==='logout') {
       await sql`DELETE FROM estoque_sessions WHERE token=${session}`;
       cookie(res,'',0);
+      return res.json({ok:true});
+    }
+    if (action==='request-reset') {
+      if (!emailOk(email)) return fail(res,400,'Informe um e-mail válido.');
+      if (!(await limit(sql,'reset:'+ip,8)) || !(await limit(sql,'reset-email:'+email,4))) return fail(res,429,'Tente novamente mais tarde.');
+      const [account]=await sql`SELECT id,email FROM estoque_users WHERE email=${email} AND active`;
+      if (account) {
+        const raw=randomBytes(32).toString('hex');
+        await sql`UPDATE estoque_users SET reset_token=${digest(raw)},reset_expires_at=now()+interval '30 minutes' WHERE id=${account.id}`;
+        const base=(process.env.APP_URL||'https://meu-estoque-ia.vercel.app').replace(/\/$/,'');
+        try { await sendResetEmail(account.email,base+'/redefinir.html?token='+encodeURIComponent(raw)); }
+        catch(error) { console.error('Venda Estoque IA reset email',error.message); return fail(res,503,'O envio de e-mail ainda não está configurado.'); }
+      }
+      return res.json({ok:true,message:'Se o e-mail estiver cadastrado, o link de recuperação foi enviado. Confira também a pasta de spam.'});
+    }
+    if (action==='reset-password') {
+      if (typeof body.token!=='string' || !/^[a-f0-9]{64}$/.test(body.token) || !passwordOk(password)) return fail(res,400,'Link inválido ou senha com menos de 12 caracteres.');
+      const updated=await sql`WITH changed AS (UPDATE estoque_users SET password_hash=${await hashPassword(password)},reset_token=NULL,reset_expires_at=NULL,must_change_password=false WHERE reset_token=${digest(body.token)} AND reset_expires_at>now() AND active RETURNING id), revoked AS (DELETE FROM estoque_sessions WHERE user_id IN (SELECT id FROM changed)) SELECT id FROM changed`;
+      if(!updated.length) return fail(res,410,'Link inválido, expirado ou já utilizado.');
       return res.json({ok:true});
     }
     const ip=String(req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0];
