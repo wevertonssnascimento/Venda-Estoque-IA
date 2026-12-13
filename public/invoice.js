@@ -1,3 +1,12 @@
+function matchInvoiceProduct(item,products) {
+  const barcode=barcodeProduct(products,item.barcode);
+  if(barcode)return barcode;
+  const name=norm(item.name||'').trim();
+  if(!name)return null;
+  const exact=products.filter(product=>norm(product.name).trim()===name &&
+    (!item.unit||convertQuantity(1,item.unit,product.unit)!==null));
+  return exact.length===1?exact[0]:null;
+}
 function applySupplierBarcode(products,product,value) {
   const code=String(value??'').trim();
   if(!code)return;
@@ -138,7 +147,7 @@ function bindInvoices({getState,save}) {
       select.required=true;
       select.add(new Option('Selecione um produto ou crie um novo',''));
       select.add(new Option('Criar produto','new'));
-      const barcodeMatch=barcodeProduct(products,item.barcode);
+      const barcodeMatch=matchInvoiceProduct(item,products);
       const suggested=barcodeMatch?[barcodeMatch,...findSimilar(item.name||'',products).filter(product=>product.id!==barcodeMatch.id)]:findSimilar(item.name||'',products);
       const order=[...suggested,...products.filter(p=>!suggested.includes(p))];
       for (const p of order) select.add(new Option((suggested.includes(p)?'Sugestão · ':'')+p.name+' · '+p.sku+' · '+p.unit,p.id));
@@ -222,7 +231,7 @@ function bindInvoices({getState,save}) {
       review.append(details);
     }
     setStatus(source==='xml'?'Confira os itens do XML e escolha os produtos antes de confirmar.':
-      'Confira a chave, o fornecedor e todos os itens. Corrija ou acrescente as linhas que a foto não identificou.');
+      draft.items.length?'Confira os itens reconhecidos na foto antes de confirmar.':'Nenhum item reconhecido na foto. Tente outra imagem ou envie o XML. Você também pode preencher os itens manualmente.');
   }
   byId('invoiceXml').onchange=async event=>{
     const file=event.target.files[0];
@@ -230,6 +239,7 @@ function bindInvoices({getState,save}) {
     if (!file || loading) return;
     try {
       if (file.size>2_000_000) throw Error('Selecione um XML de até 2 MB.');
+      setStatus('Lendo o XML da nota…');
       display(parseInvoiceXml(await file.text()),'xml',{type:'xml',base64:await encodeInvoiceFile(file)});
     } catch (error) {setStatus(error.message)}
   };
@@ -249,12 +259,12 @@ function bindInvoices({getState,save}) {
         script.onerror=()=>reject(Error('Leitor indisponível. Você pode importar o XML.'));
         document.head.append(script);
       });
-      worker=await Tesseract.createWorker('por',1,{workerPath:'/ocr/worker.min.js',corePath:'/ocr',langPath:'/ocr/lang',logger:event=>{
+      worker=await Tesseract.createWorker('por',1,{workerPath:new URL('/ocr/worker.min.js',location.origin).href,corePath:new URL('/ocr',location.origin).href,langPath:new URL('/ocr/lang',location.origin).href,errorHandler:()=>{},logger:event=>{
         if (event.status==='recognizing text') setStatus('Lendo a nota… '+Math.round(event.progress*100)+'%');
       }});
       const result=await worker.recognize(file);
       display(parseInvoicePhoto(result.data.text),'foto',{type:'jpg',base64:await encodeInvoiceFile(await invoicePhotoArchive(file))},result.data.text);
-    } catch (error) {setStatus(error.message || 'Falha ao ler a foto. Tente o XML.')}
+    } catch (error) {setStatus(error.message || String(error || 'Falha ao ler a foto. Tente o XML.'))}
     finally {loading=false;await worker?.terminate()}
   };
 }

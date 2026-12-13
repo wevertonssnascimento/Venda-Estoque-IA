@@ -269,3 +269,13 @@ test('movement filters distinguish the recorded operator from entries outside ch
     ['operator:user-1','Operadora Ana'],['outside','Fora do Caixa'],['unknown','Caixa não identificado']
   ]);
 });
+
+test('invoice automatically selects a unique barcode or compatible exact name',()=>{
+  const catalog=[{id:'fruit',name:'Maçã Gala',unit:'KG',barcode:'7891234567895'},
+    {id:'rice',name:'Arroz',unit:'SC',barcode:''}];
+  const match=(item,products=catalog)=>run('matchInvoiceProduct('+JSON.stringify(item)+','+JSON.stringify(products)+')?.id ?? null');
+  assert.equal(match({name:'Outra descrição',unit:'G',barcode:catalog[0].barcode}),'fruit');
+  assert.equal(match({name:'Maca Gala',unit:'G'}),'fruit');
+  assert.equal(match({name:'Arroz',unit:'KG'}),null);
+  assert.equal(match({name:'Arroz',unit:'SC'},[...catalog,{...catalog[1],id:'duplicate'}]),null);
+});

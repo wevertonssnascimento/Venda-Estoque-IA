@@ -13,7 +13,7 @@
     {label:'Escanear QR ou código de barras',terms:['qr','etiqueta','scanner','escanear','barras','camera','leitor'],
       answer:'Em Produtos e estoque, use QR ou Código de barras ao lado do item para imprimir a etiqueta. Se estiver sem código de barras, gere um código interno. Em Vendas e compras, toque em Ler QR ou código de barras e aponte a câmera. Se o código for novo, abra o cadastro com o número preenchido. No Caixa, um leitor USB digita o código de barras e seleciona o produto cadastrado.',tab:'products',link:'Abrir inventário'},
     {label:'Entrada e nota fiscal',terms:['nota','fiscal','xml','foto','fornecedor','compra','entrada','receber'],
-      answer:'Em Vendas e compras, registre Compra / reposição com quantidade e fornecedor. Em Entrada por nota fiscal, envie o XML ou uma foto. Confira itens, valores e lotes antes de aprovar.',tab:'moves',link:'Abrir movimentações'},
+      answer:'Em Vendas e compras, registre Compra / reposição com quantidade e fornecedor. Em Produtos e estoque, abra Entrada por nota fiscal para enviar o XML ou uma foto. Confira itens, valores e lotes antes de aprovar.',tab:'moves',link:'Abrir movimentações'},
     {label:'Lotes e validade',terms:['lote','lotes','validade','vencido','vencimento','avencer','perda'],
       answer:'Ative Controlar por lote no cadastro. Nas entradas, informe lote e validade quando houver. O caixa usa os lotes válidos mais próximos do vencimento. Para retirar um lote vencido, abra o alerta e confira a baixa por perda.',tab:'dashboard',link:'Abrir avisos de validade'},
     {label:'Alertas e reposição',terms:['alerta','repor','reposicao','zerado','abaixo','minimo','custo','prioridade'],
